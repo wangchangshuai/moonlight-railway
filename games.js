@@ -21,7 +21,7 @@ const games = [
     title: '积木装车',
     genre: '益智解谜',
     categories: ['spatial', 'logic', 'math'],
-    description: '数清被挡住的积木、检查砖块接触，再挑战双视图和最值。共 6 关。',
+    description: '把积木搬上车，拉杆试跑，让货车通过称重台和扫描门。含 3 道货运关和 6 道独立练习。',
     href: '积木装车.html',
     image: cargoArtwork,
   },
