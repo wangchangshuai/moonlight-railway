@@ -1517,7 +1517,7 @@ const ProgramEngine=(()=>{
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=ProgramEngine;
 
-const programLevels=[{"name":"方向试航","rows":[".......","...1.G.",".S.....",".......","......."],"cmd":"FLR","best":7},{"name":"绕过陨石","rows":[".......",".1.....","S..#..G","......#",".#.#..."],"cmd":"FLR","best":11},{"name":"双灯约定","rows":[".#....#","..1#..#","S.2...G",".......","..#...."],"cmd":"FLR","best":12},{"name":"先远后近","rows":[".###..2","....1..","S.#...G",".....##","......#"],"cmd":"FLR","best":15},{"name":"月门钥匙","rows":["....#..",".a##...","S....AG","......#","#....1."],"cmd":"FLR","best":18},{"name":"双门接力","rows":["#......",".....2#","Sb...AG","#.#B.1.",".#a...."],"cmd":"FLR","best":22},{"name":"双步引擎","rows":["###2.A.","..a.1..","S#..#.G","....#.#","......."],"cmd":"FLRX","best":15},{"name":"重复航线","rows":["..#A...","#23.##.","S...a#G","...#..#","..1...#"],"cmd":"FLRX","best":19},{"name":"自动避障","rows":["#...#..","..#...2","Sa#..1G","3A.....","###...#"],"cmd":"FLRXC","best":22},{"name":"银河总编程","rows":["#......",".#.##.#","S3#a#.G","b...#12","#.B.A.."],"cmd":"FLRXC","best":28}];
+const programLevels=[{"name":"方向试航","rows":[".......","...1.G.",".S.....",".......","......."],"cmd":"FLR","best":7},{"name":"绕过陨石","rows":[".......",".1.....","S..#..G","......#",".#.#..."],"cmd":"FLR","best":11},{"name":"双灯约定","rows":[".#....#","..1#..#","S.2...G",".......","..#...."],"cmd":"FLR","best":12},{"name":"远近排序","rows":[".###..2","....1..","S.#...G",".....##","......#"],"cmd":"FLR","best":15},{"name":"月门钥匙","rows":["....#..",".a##...","S....AG","......#","#....1."],"cmd":"FLR","best":18},{"name":"双门接力","rows":["#......",".....2#","Sb...AG","#.#B.1.",".#a...."],"cmd":"FLR","best":22},{"name":"双步引擎","rows":["###2.A.","..a.1..","S#..#.G","....#.#","......."],"cmd":"FLRX","best":15},{"name":"重复航线","rows":["..#A...","#23.##.","S...a#G","...#..#","..1...#"],"cmd":"FLRX","best":19},{"name":"直行指令","rows":["#...#..","..#...2","Sa#..1G","3A.....","###...#"],"cmd":"FLRXC","best":22},{"name":"银河总编程","rows":["#......",".#.##.#","S3#a#.G","b...#12","#.B.A.."],"cmd":"FLRXC","best":28}];
 programLevels.forEach(p=>levels.push({...levels[0],name:p.name,program:p,stars:[...p.rows.join('')].flatMap((c,i)=>/[1-3]/.test(c)?[i]:[])}));
 const copy=l=>({...l,tiles:[...l.tiles],stars:[...l.stars]});
 const tileCenter=i=>[i%7*100+50,floor(i/7)*100+50];
@@ -1548,9 +1548,7 @@ function programStart(){
  programState={level,board,pose:{...board.initial},commands:[],running:false,step:-1,message:'先排好指令，再按运行。'};
  initialBest=level.best;guide('编程挑战 · 先想路线，再让火车执行。',true);programRender()
 }
-function programRender(){
- if(!programState||!programMode())return;
- const p=programState,limit=p.level.best+(number<18?3:2);
+function programCells(p){
  const dirs=['↑','→','↓','←'];
  const cells=[...p.board.grid].map((c,i)=>{
   let symbol='',cls='';
@@ -1562,6 +1560,17 @@ function programRender(){
   const train=i===p.pose.pos?'<span class="p-train" aria-label="火车朝向'+dirs[p.pose.dir]+'">'+dirs[p.pose.dir]+'</span>':'';
   return '<div class="p-cell '+cls+'">'+(symbol?'<span class="p-symbol">'+symbol+'</span>':'')+train+'</div>'
  }).join('');
+ return cells
+}
+function programRender(frameOnly=false){
+ if(!programState||!programMode())return;
+ const p=programState,limit=p.level.best+(number<18?3:2),panel=$('programPanel');
+ if(frameOnly){
+  panel.querySelector('.p-board').innerHTML=programCells(p);
+  panel.querySelectorAll('.p-slot').forEach((el,i)=>el.classList.toggle('executing',i===p.step));
+  return
+ }
+ const cells=programCells(p);
  const palette=[...p.level.cmd].map(k=>'<button class="p-command" data-cmd="'+k+'" '+(p.running?'disabled':'')+'><b>'+programNames[k]+'</b><small>'+ProgramEngine.labels[k]+'</small></button>').join('');
  const sequence=p.commands.map((k,i)=>'<button class="p-slot '+(p.step===i?'executing':'')+'" data-remove="'+i+'" title="删除第 '+(i+1)+' 条指令" '+(p.running?'disabled':'')+'><small>'+(i+1)+'</small>'+programNames[k]+'</button>').join('');
  $('programPanel').innerHTML='<div class="p-board" role="img" aria-label="编程地图，火车方向用箭头表示">'+cells+'</div>'+
@@ -1583,22 +1592,22 @@ async function programRun(){
  const p=programState,limit=p.level.best+(number<18?3:2);
  if(!p.commands.length){p.message='先加入至少一条指令。';programRender();return}
  if(p.commands.length>limit){p.message='指令槽不够，试着缩短程序。';programRender();return}
- const epoch=++programEpoch;p.running=true;programResetPose();p.message='正在执行…';programRender();Music.depart();
+ const epoch=++programEpoch;p.running=true;programResetPose();p.message='正在执行…';programRender();$('programPanel').querySelector('[data-action=stop]')?.focus({preventScroll:true});Music.depart();
  const wait=()=>new Promise(resolve=>setTimeout(resolve,230));
  for(let i=0;i<p.commands.length;i++){
   if(epoch!==programEpoch)return;
   p.step=i;const result=ProgramEngine.execute(p.board,p.pose,p.commands[i]);
   for(const frame of result.frames){
    if(epoch!==programEpoch)return;
-   p.pose=frame;programRender();await wait()
+   p.pose=frame;programRender(true);await wait()
   }
   if(epoch!==programEpoch)return;
-  if(result.error){p.running=false;p.message=result.error+'，修改程序再试试。';Music.bump();programRender();return}
+  if(result.error){p.running=false;p.step=-1;p.message=result.error+'，修改程序再试试。';Music.bump();programRender();$('programPanel').querySelector('[data-action=run]')?.focus({preventScroll:true});return}
  }
  p.running=false;p.step=-1;
  if(ProgramEngine.won(p.board,p.pose)){
-  moves=p.commands.slice();winning=true;Music.arrive();showWin(record())
- }else{p.message='程序结束了，还没完成任务。再检查方向和信标。';Music.bump();programRender()}
+  moves=p.commands.slice();p.message='任务完成了！可以修改程序再试。';programRender();winning=true;Music.arrive();showWin(record())
+ }else{p.message='程序结束了，还没完成任务。再检查方向和信标。';Music.bump();programRender();$('programPanel').querySelector('[data-action=run]')?.focus({preventScroll:true})}
 }
 function programHint(){
  const p=programState;let state={...p.board.initial};
@@ -1619,7 +1628,7 @@ $('programPanel').addEventListener('click',e=>{
  const p=programState;
  if(b.dataset.action==='stop'){programStop();return}
  if(p.running)return;
- if(b.dataset.cmd){p.commands.push(b.dataset.cmd);programResetPose();p.message='指令已加入。';Music.tap()}
+ if(b.dataset.cmd){if(p.commands.length>=p.level.best+(number<18?3:2)){p.message='指令槽已满，先删除或撤销一条。';programRender();return}p.commands.push(b.dataset.cmd);programResetPose();p.message='指令已加入。';Music.tap()}
  else if(b.dataset.remove!=null){p.commands.splice(Number(b.dataset.remove),1);programResetPose();p.message='已删除这条指令。'}
  else if(b.dataset.action==='undo'){p.commands.pop();programResetPose();p.message='已撤销。'}
  else if(b.dataset.action==='clear'){p.commands=[];programResetPose();p.message='程序已清空。'}
