@@ -308,20 +308,20 @@ const CargoUI=(()=>{
     if(!orbit||orbit.id!==e.pointerId)return;
     const delta=e.clientX-orbit.x;
     if(Math.abs(delta)>4)orbit.moved=true;
-    if(orbit.moved)rotate(orbit.start+delta*0.018)
+    if(orbit.moved)rotate(orbit.start-delta*0.018)
    };
    canvas.onpointerup=e=>{
     if(orbit?.id!==e.pointerId)return;
     const delta=e.clientX-orbit.x;
     suppressClick=orbit.moved||Math.abs(delta)>4;
-    if(suppressClick)rotate(orbit.start+delta*0.018);
+    if(suppressClick)rotate(orbit.start-delta*0.018);
     orbit=null
    };
    canvas.onpointercancel=()=>{orbit=null};
    canvas.onkeydown=e=>{
     if(!['ArrowLeft','ArrowRight','Home'].includes(e.key))return;
     e.preventDefault();
-    rotate(e.key==='Home'?0:(angles.get(canvas.dataset.chart)||0)+(e.key==='ArrowRight'?1:-1)*Math.PI/8)
+    rotate(e.key==='Home'?0:(angles.get(canvas.dataset.chart)||0)+(e.key==='ArrowRight'?-1:1)*Math.PI/8)
    };
   }
   if((kind==='gray'||kind==='pile')&&!done&&!staticTask)canvas.onclick=e=>{
