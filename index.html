@@ -1540,7 +1540,7 @@ function advance(){
  const m=ride;
  if(m.finish){if(clock-m.finish>.97){
    ride=null;controls();
-   if(analysis.success){winning=true;record();showWin()}
+   if(analysis.success){winning=true;showWin(record())}
    else{hint=analysis.blocked>=0&&current.tiles[analysis.blocked]?analysis.blocked:-1;guide(analysis.reason,true)}
   }return}
  const p=clamp((clock-m.start-.18)/m.duration,0,1),r=.12;
@@ -1718,9 +1718,11 @@ function showHelp(){
  $('helpDone').onclick=hideModal
 }
 function record(){
- if(number<0)return;
+ if(number<0)return false;
+ const firstClear=seen[number]==null;
  seen[number]=min(seen[number]??Infinity,moves.length);
  try{localStorage.setItem('moon-rail-1',JSON.stringify(seen))}catch{}
+ return firstClear&&levels.every((_,i)=>seen[i]!=null);
 }
 const questions=[
  '如果只接好左边，小火车会在哪儿停下？',
@@ -1736,10 +1738,10 @@ const questions=[
  '哪块弯轨看起来有两种接法？你怎么排除另一种？',
  '先画出完整路线，再想想每块铁轨最少要转几次。'
 ];
-function showWin(){
+function showWin(completedAll){
  const next=number>=0&&number<levels.length-1?'下一站':number===levels.length-1?'再去探险':number===-2?'交换出题':'换一关';
  const perfect=moves.length===initialBest;
- const words=number===levels.length-1&&levels.every((l,i)=>seen[i]!=null)?'所有车站都亮了！':'星星送到啦！';
+ const words=completedAll?'所有车站都亮了！':'星星送到啦！';
  showModal('win','<div class="eyebrow">'+current.name+' · 到站纪念</div><h2 id="dialogName">'+words+'</h2><canvas class="souvenir" id="stamp" width="740" height="216"></canvas><div class="ticket">'+(perfect?'刚好用了最少的 '+initialBest+' 步！':'转了 '+moves.length+' 次，最少 '+initialBest+' 次就能接通。')+'</div><p class="question">'+(questions[number]||'交换一下，轮到你给对方讲讲这条路线了。')+'</p><div class="lineup"><button class="major gold" id="firstPerson">'+icon('seat')+'坐进驾驶室</button><button class="major" id="next">'+next+icon('next')+'</button></div><div class="caption"><button class="link" id="again">再玩一次</button><button class="link" id="all">选关</button></div>');
  stamp();
  $('firstPerson').onclick=enterCab;
