@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11243b">
+<title>积木装车 · 游戏小站</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#244b62,#0c1d33 65%);min-height:100dvh;color:#f4f6ee;font:16px system-ui,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:1000px;margin:auto;padding:16px 20px}
+header a,button{color:#f3f8ff}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ffd476;outline-offset:3px}
+.card{max-width:760px;margin:0 auto 24px;padding:22px;text-align:center;background:#183451;border:1px solid #54768a;border-radius:24px}
+.card:has([data-cargo]){max-height:none;width:calc(100% - 24px)}
+.card h2{margin:0 0 12px;color:#ffe1a0}
+.soft{min-height:42px;padding:6px 13px;background:#294d65;border:1px solid #749ab0;border-radius:11px;font:inherit}
+.soft:hover,.soft:focus-visible{background:#38627a}
+.lineup,.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:16px 0}
+.lineup button{background:#ffcf72;color:#40291b;font-weight:bold}
+[data-cargo="submit"]{background:#ffcf72;color:#40291b;font-weight:bold}
+.cargo-actions+p{min-height:1.5em;color:#ffe1a0}
+#details h3{margin:15px 0 4px}
+@media(max-width:480px){.card{padding:12px}.soft{padding:5px 8px;font-size:14px}}
+.card:has([data-cargo]){width:min(720px,100%);max-height:92dvh}
+#cargoEntry{margin-bottom:8px;border-color:#e2b66b;color:#ffe1a0}
+.cargo-board{display:block;width:min(100%,280px);height:auto;margin:8px auto;border:1px solid #6b9aae;border-radius:14px;cursor:pointer}
+.cargo-question{line-height:1.55;color:#e0f3fc;margin:10px 0}
+.cargo-piles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cargo-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:12px 0}
+[data-cargo]{margin:2px}
+.cargo-editor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.cargo-editor>div{padding:4px;background:#102942;border-radius:10px;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:3px}
+.cargo-editor .soft{min-height:30px;padding:0 7px;margin:0}
+#cargoAnswer{width:72px;padding:7px;margin:8px 4px}
+
+.card:has([data-cargo]){max-height:none}
+</style>
+</head>
+<body>
+<header><a href="./index.html">← 游戏目录</a><strong>积木装车</strong><button class="soft" id="cargoHome">选关</button></header>
+<main class="card" id="game"><div id="details"></div></main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const Music={arrive(){},bump(){}};
+let view='';
+function showModal(type,html){
+ const heading=$('details').querySelector('h2')?.textContent;
+ $('details').innerHTML=html;
+ const next=$('details').querySelector('h2');
+ if(view!==type||heading!==next?.textContent){
+  window.scrollTo(0,0);
+  if(next){next.tabIndex=-1;next.focus({preventScroll:true})}
+ }
+ view=type;
+}
+const Cargo=(()=>{
+ const piles=[[2,1,1,1,2,1,0,1,0],[2,2,1,1,2,1,0,1,0],[3,2,1,1,2,1,0,1,0],[3,2,1,2,2,1,0,1,0]];
+ const sum=a=>a.reduce((s,n)=>s+n,0);
+ const projection=a=>[Array.from({length:3},(_,i)=>Math.max(a[i],a[i+3],a[i+6])),[0,3,6].map(i=>Math.max(...a.slice(i,i+3)))];
+ const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const bricks=[[0,0,0,2,1,1],[0,1,0,1,2,1],[1,1,0,1,1,1],[2,0,0,1,2,1],[0,0,1,2,1,1]];
+ function touch(a,b){
+  const overlap=a.slice(0,3).map((v,i)=>Math.min(v+a[i+3],b[i]+b[i+3])-Math.max(v,b[i]));
+  return overlap.filter(n=>n===0).length===1&&overlap.filter(n=>n>0).length===2;
+ }
+ function brickCase(variant){
+  const pieces=variant?[...bricks.slice(0,4),[2,0,1,1,2,1]]:bricks;
+  const neighbors=pieces.map((a,i)=>pieces.flatMap((b,j)=>i!==j&&touch(a,b)?[j]:[]));
+  const targets=neighbors.flatMap((a,i)=>a.length===3?[i]:[]);
+  return {pieces,neighbors,targets};
+ }
+ const gray=[3,3,0,3,3,2,2,1,0];
+ function cubes(a){
+  return a.flatMap((h,i)=>Array.from({length:h},(_,z)=>({x:i%3,y:Math.floor(i/3),z,id:i*3+z})));
+ }
+ function visible(a){
+  // A cube is observable from above, from the front or from the right.
+  return cubes(a).filter(({x,y,z})=>z===a[y*3+x]-1 ||
+   Array.from({length:y},(_,j)=>a[j*3+x]).every(h=>h<=z) ||
+   a.slice(y*3+x+1,y*3+3).every(h=>h<=z)).map(c=>c.id);
+ }
+ const pair=[[2,1,0,1,1,0,0,0,0],[2,1,0,2,1,0,0,0,0]];
+ const alternate=[[2,0,0,0,1,0,0,0,0],[2,1,0,0,1,0,0,0,0]];
+ function inspect(a,k){
+  if(k===0)return projection(a)[1];
+  if(k===1)return a.map(n=>Number(n>0));
+  return a[0];
+ }
+ return {piles,sum,projection,equal,bricks,touch,brickCase,gray,cubes,visible,pair,alternate,inspect};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=Cargo;
+
+const CargoUI=(()=>{
+ const C=Cargo, titles=['哪车正好装满','藏了几块灰积木','谁恰好贴着三块砖','倒过来摆货','最省和最满','只能查一次'];
+ let level=0,variant=false,staticTask=false,marks=new Set(),selected=new Set(),focus=-1,boot=[],second=[],answer='',message='',hinted=false,done=false,look=-1,secret=0;
+ let progress={},resetScroll=true;
+ try{progress=JSON.parse(localStorage.getItem('moon-cargo-1'))||{}}catch{}
+ const btn=(s,action)=>'<button class="soft" data-cargo="'+action+'">'+s+'</button>';
+ const empty=()=>Array(9).fill(0);
+ const views=['右侧','俯视','前排左柱'];
+ const heightCase=()=>variant?[C.alternate,1]:[C.pair,0];
+ const inventory=()=>variant?[[1,0,2,2,1,2,0,2,1],C.piles[0],C.piles[3],C.piles[1]]:C.piles;
+ const target=()=>variant?11:10;
+ const arrangements=[[0,1,0,0,2,1,0,3,3],[0,0,0,0,2,0,2,3,3]];
+ function grayCase(){
+  const a=variant?[3,3,0,3,3,2,1,2,0]:C.gray.slice(),v=C.visible(a),ids=new Set([...C.cubes(a).filter(q=>!v.includes(q.id)).map(q=>q.id),...(variant?v.slice(-9):v.slice(0,9))]);
+  return {a,ids};
+ }
+ function start(i,v=false,staticMode=false){
+  level=i;variant=v;staticTask=staticMode;resetScroll=true;marks=new Set();selected=new Set();focus=-1;boot=empty();second=empty();answer='';message='';hinted=false;done=false;look=-1;secret=Math.random()<.5?0:1;render()
+ }
+ function home(){
+  showModal('cargo','<h2 id="dialogName">积木装车</h2><div class="lineup">'+btn('试装一车','start:0')+btn('直接挑战','start:3')+'</div><div class="grid">'+titles.map((t,i)=>btn((i+1)+' · '+t+(progress[i]?.base?' ★':''),'start:'+i)).join('')+'</div>');
+ }
+ function chart(kind,index=0){return '<canvas class="cargo-board" width="280" height="240" data-chart="'+kind+':'+index+'" aria-label="积木图，前排在下方"></canvas>'}
+ function editor(a,k){
+  return chart('build',k)+'<div class="cargo-editor">'+a.map((h,i)=>'<div><small>'+['前','中','后'][Math.floor(i/3)]+(i%3+1)+'</small><strong>'+h+'</strong>'+btn('＋','edit:'+k+':'+i+':1')+btn('−','edit:'+k+':'+i+':-1')+'</div>').join('')+'</div>';
+ }
+ function render(){
+  let content='',question='';
+  if(level===0){
+   question='哪辆车正好有 '+target()+' 块？'+(staticTask?'选出车号。':'点击积木可以标记，再提交车号。');
+   content='<div class="cargo-piles">'+inventory().map((_,i)=>'<section>'+chart('pile',i)+btn((selected.has(i)?'✓ ':'')+'车 '+(i+1),'pick:'+i)+'</section>').join('')+'</div>';
+  }else if(level===1){
+   const n=grayCase().ids.size;
+   question='货单有 '+n+' 块灰积木。'+(staticTask?'填完全看不见的灰块数量。':'点图上可见的灰块，再填完全看不见的灰块数量。同一块露出几个面也只算一次。');
+   content=chart('gray')+(staticTask?'':'<div>已标记 '+marks.size+' 块</div>')+'<label>藏起来的灰块 <input id="cargoAnswer" type="number" min="0" max="27" value="'+answer+'"></label>';
+  }else if(level===2){
+   question=staticTask?'找出所有恰好贴着三块别的砖的砖块。':'先检查砖块的邻居，再提交所有恰好贴着三块别的砖的砖块。只有面贴面才算。';
+   content=chart('bricks');
+   if(!staticTask)content+='<div>检查邻居 '+C.bricks.map((_,i)=>btn((focus===i?'✓ ':'')+brickLabel(i),'focus:'+i)).join('')+'</div>';
+   if(focus>=0)content+='<div>'+C.bricks.map((_,i)=>i===focus?'':btn((marks.has(focus*10+i)?'✓ ':'')+brickLabel(i),'neighbor:'+i)).join('')+'</div>';
+   content+='<div>提交名单 '+C.bricks.map((_,i)=>btn((selected.has(i)?'✓ ':'')+brickLabel(i),'toggle:'+i)).join('')+'</div>';
+  }else if(level===3){
+   question='搭出 10 块灰积木。从验货方向恰好能看到 '+(variant?8:7)+' 块。';
+   content=editor(boot,0)+'<p>已装 '+C.sum(boot)+' 块</p>';
+  }else if(level===4){
+   const p=minmaxGoal();
+   question='正面每列最高 '+p[0].join('、')+' 层，右侧从前到后每排最高 '+p[1].join('、')+' 层。搭出最省和最满的两车。';
+   content='<h3>最省 · '+C.sum(boot)+' 块</h3>'+editor(boot,0)+'<h3>最满 · '+C.sum(second)+' 块</h3>'+editor(second,1);
+  }else{
+   question='实际发货的是 A 或 B。先比较候选，再选一次检查。';
+   const [pair]=heightCase();
+   content='<div class="cargo-piles">'+pair.map((_,i)=>'<section>'+chart('candidate',i)+(i?'候选 B':'候选 A')+'</section>').join('')+'</div>';
+   if(look<0)content+=views.map((t,i)=>btn('看'+t,'check:'+i)).join('');
+   else content+='<p>'+views[look]+'结果 · '+describe(C.inspect(pair[secret],look),look)+'</p>'+pair.map((_,i)=>btn((selected.has(i)?'✓ ':'')+'发货的是 '+(i?'B':'A'),'pick:'+i)).join('');
+  }
+  const actions=done?btn('换题练习','variant')+(level<3&&!staticTask?btn('独立静态题','transfer'):'')+(level<5?btn('下一关','start:'+(level+1)):btn('返回装车地图','home')):btn('提交验货','submit')+(staticTask?'':btn('提示','hint')+btn('查看拆解','reveal'))+btn('重来','retry');
+  const card=$('details').closest?.('.card'),scroll=resetScroll?0:card?.scrollTop;
+  resetScroll=false;
+  showModal('cargo','<h2 id="dialogName">'+titles[level]+(staticTask?' · 独立静态题':variant?' · 变式':'')+'</h2><div class="cargo-question">'+question+'</div>'+content+
+   '<div class="cargo-actions">'+actions+btn('装车地图','home')+'</div><p role="status">'+message+'</p>');
+  if(card)card.scrollTop=scroll||0;
+  const input=$('cargoAnswer');if(input)input.oninput=()=>answer=input.value;
+  $('details').querySelectorAll('[data-chart]').forEach(draw);
+ }
+ function describe(x,k){return k===1?x.map((n,i)=>n?'货位 '+(i+1):'').filter(Boolean).join('、'):Array.isArray(x)?x.join('、')+' 层':x+' 层'}
+ function brickLabel(i){return String.fromCharCode(65+(variant?C.bricks.length-1-i:i))}
+ function minmaxGoal(){return variant?[[2,3,1],[2,1,3]]:[[3,2,1],[3,2,1]]}
+ function submit(){
+  let pass=false;
+  if(level===0)pass=selected.size===1&&C.sum(inventory()[[...selected][0]])===target();
+  if(level===1){const {a,ids}=grayCase(),v=C.visible(a).filter(n=>ids.has(n));pass=answer!==''&&Number(answer)===ids.size-v.length&&(staticTask||v.every(n=>marks.has(n))&&marks.size===v.length)}
+  if(level===2){
+   const {neighbors,targets}=C.brickCase(variant);
+   pass=C.equal([...selected].sort(),targets)&&(staticTask||targets.every(i=>
+    C.bricks.every((_,j)=>marks.has(i*10+j)===neighbors[i].includes(j))));
+  }
+  if(level===3)pass=C.sum(boot)===10&&C.visible(boot).length===(variant?8:7);
+  if(level===4)pass=[boot,second].every(a=>C.equal(C.projection(a),minmaxGoal()))&&C.sum(boot)===6&&C.sum(second)===14;
+  if(level===5){const [pair]=heightCase();pass=look>=0&&!C.equal(C.inspect(pair[0],look),C.inspect(pair[1],look))&&selected.has(secret)}
+  if(!pass){
+   if(level===4){
+    const goal=minmaxGoal(),i=[boot,second].findIndex(a=>!C.equal(C.projection(a),goal));
+    if(i>=0){
+     const actual=C.projection(i?second:boot);
+     const side=C.equal(actual[0],goal[0])?1:0,p=actual[side].findIndex((h,j)=>h!==goal[side][j]);
+     message=(i?'最满':'最省')+'车的'+(side?'右侧':'正面')+'第 '+(p+1)+' 格应该是 '+goal[side][p]+' 层，现在是 '+actual[side][p]+' 层。';
+    }else message='两个方向都对上了。试试让最省车再少一块，或让最满车再多一块。';
+    Music.bump();return
+   }
+   message=level===5&&look>=0?'再想想这次检查能否唯一确定候选。若结果相同，点「重来」另选一个角度。':'这次还没对上货单。可以保留标记，再检查一次。';Music.bump();return}
+  done=true;message='验货通过，列车可以出发！';Music.arrive();
+  const key=staticTask?'transfer':variant?'variant':'base',old=progress[level]||{};
+  progress[level]={...old,[key]:old[key]==='independent'||!hinted?'independent':'assisted'};
+  try{localStorage.setItem('moon-cargo-1',JSON.stringify(progress))}catch{}
+ }
+ function draw(canvas){
+  const [kind,n]=canvas.dataset.chart.split(':'),i=Number(n),ctx=canvas.getContext('2d');
+  let items,gray;
+  if(kind==='bricks')items=C.brickCase(variant).pieces.map(([x,y,z,w,d,h],id)=>({x,y,z,w,d,h,id}));
+  else{
+   let a=kind==='pile'?inventory()[i]:kind==='build'?(i?second:boot):kind==='candidate'?heightCase()[0][i]:grayCase().a;
+   if(kind==='gray')gray=grayCase().ids;
+   items=C.cubes(a).map(q=>({...q,w:1,d:1,h:1}));
+  }
+  const project=([x,y,z])=>[100+38*x-25*y,172+14*x-17*y-33*z];
+  const hits=[];
+  ctx.fillStyle='#142d48';ctx.fillRect(0,0,280,240);
+  ctx.fillStyle='#b9dbe9';ctx.font='13px sans-serif';ctx.fillText('靠近你的一排 ↓',12,221);
+  function polygon(points,color,item){
+   const pixels=points.map(project);ctx.beginPath();pixels.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
+   ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#14243d';ctx.lineWidth=1.5;ctx.stroke();
+   hits.push({path:new Path2D(),item,pixels});
+  }
+  items.sort((a,b)=>(a.x-a.y+a.z)-(b.x-b.y+b.z));
+  for(const q of items){
+   const {x,y,z,w,d,h,id}=q;
+   const muted=kind==='gray'&&gray.has(id),marked=marks.has(kind==='pile'?i*30+id:id),gold=marked||kind==='bricks'&&focus===id;
+   const colors=gold?['#ffda73','#be8130','#e7a646']:muted?['#a1abb9','#647081','#8290a0']:kind==='gray'?['#f4f5f9','#c8d7e1','#e2e9ee']:['#6be3c7','#298b91','#49b8aa'];
+   polygon([[x+w,y,z],[x+w,y+d,z],[x+w,y+d,z+h],[x+w,y,z+h]],colors[1],q);
+   polygon([[x,y,z],[x+w,y,z],[x+w,y,z+h],[x,y,z+h]],colors[2],q);
+   polygon([[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]],colors[0],q);
+   if(kind==='bricks'){const [px,py]=project([x+w/2,y+d/2,z+h]);ctx.fillStyle='#102541';ctx.font='bold 15px sans-serif';ctx.fillText(brickLabel(id),px-4,py+4)}
+  }
+  if((kind==='gray'||kind==='pile')&&!done&&!staticTask)canvas.onclick=e=>{
+   const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*280/r.width,y=(e.clientY-r.top)*240/r.height;
+   const hit=hits.reverse().find(({path,pixels})=>{pixels.forEach(([a,b],j)=>j?path.lineTo(a,b):path.moveTo(a,b));path.closePath();return ctx.isPointInPath(path,x,y)});
+   if(hit&&(kind!=='gray'||gray.has(hit.item.id))){toggle(marks,kind==='pile'?i*30+hit.item.id:hit.item.id);render()}
+  };
+ }
+ const toggle=(s,n)=>s.has(n)?s.delete(n):s.add(n);
+ $('details').addEventListener('click',e=>{
+  const b=e.target.closest('[data-cargo]');if(!b)return;
+  const [action,k,j,d]=b.dataset.cargo.split(':'),i=Number(k);
+  if(action==='home'){home();return}
+  if(action==='start'){start(i);return}
+  if(action==='variant'){start(level,!variant);return}
+  if(action==='transfer'){start(level,true,true);return}
+  if(action==='retry'){const usedHint=hinted;start(level,variant,staticTask);hinted=usedHint;return}
+  if(done)return;
+  if(action==='pick')selected=new Set([i]);
+  if(action==='toggle')toggle(selected,i);
+  if(action==='focus')focus=i;
+  if(action==='neighbor')toggle(marks,focus*10+i);
+  if(action==='edit'){const a=i?second:boot;const jn=Number(j);a[jn]=Math.min(3,Math.max(0,a[jn]+Number(d)))}
+  if(action==='check'&&look<0)look=i;
+  if(action==='hint'){hinted=true;message=['从底层开始，已经数过的积木做个记号。','同一块露出两个面也只标记一次。用货单总数减可见数。','找真正贴住的面，再数不同的邻砖。','先试着搭一堵墙，再把积木挪到墙后。','每格高度既受正面限制，也受右侧限制。','先比较两个候选在哪个视图会不同。'][level]}
+  if(action==='reveal'){
+   hinted=true;
+   if(level===0)message=inventory().map((a,j)=>'车 '+(j+1)+' 各层 '+[1,2,3].map(h=>a.filter(n=>n>=h).length).join('＋')).join('，');
+   if(level===1){const {a,ids}=grayCase(),v=C.visible(a).filter(n=>ids.has(n));message=ids.size+' 块灰积木 − '+v.length+' 块可见 = '+(ids.size-v.length)+' 块藏着。'}
+   if(level===2)message=C.brickCase(variant).neighbors.map((ns,j)=>brickLabel(j)+' 贴着 '+ns.map(brickLabel).join('、')).join('，');
+   if(level===3){boot=arrangements[Number(variant)].slice();message='这是一个合法搭法。现在可以改变位置，试着造另一个。';}
+   if(level===4)message='最少 6 块，最高的三柱可以同时满足两个方向。最满 14 块，每格取两个方向允许高度中的较小值。';
+   if(level===5)message='比较两张候选图，'+views[heightCase()[1]]+'能区分。点重来重新检查。';
+  }
+  if(action==='submit')submit();
+  render();
+  $('details').querySelector('[data-cargo="'+b.dataset.cargo+'"]')?.focus({preventScroll:true})
+ });
+ return {home};
+})();
+
+$('cargoHome').onclick=CargoUI.home;
+CargoUI.home();
+})();
+</script>
+</body>
+</html>
