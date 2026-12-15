@@ -54,6 +54,33 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ffd4
 .cargo-board.cargo-hover{outline:3px solid #8bf0bf;outline-offset:2px}
 .cargo-viewtools{display:flex;justify-content:center;align-items:center;gap:8px;color:#cbe6e7;font-size:14px}
 
+.yard-mission{margin:0 auto 13px;max-width:42em;color:#d6edf3;line-height:1.55}
+.yard-scene{position:relative;overflow:hidden;border:1px solid #527f93;border-radius:19px;background:linear-gradient(#102341,#20445c 70%,#172b3f);padding:13px 12px 10px}
+.yard-night{text-align:right;height:20px;letter-spacing:.3em;color:#ffdb86}
+.yard-stations{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;align-items:end;font-size:14px;color:#d0e8ed}
+.yard-stations span{background:#0d2a42c9;border:1px solid #56879a;border-radius:8px;padding:5px 2px}
+.yard-stations b{font-size:12px;color:#ffda83}
+.yard-track{position:relative;height:96px;margin:0 1.5%;background:repeating-linear-gradient(90deg,#ba9b6d 0 5px,transparent 5px 20px) bottom 9px left/100% 10px no-repeat}
+.yard-track:after{content:'';position:absolute;left:0;right:0;bottom:11px;border-top:3px solid #bfd9da;border-bottom:3px solid #527e81;height:2px}
+.yard-train{position:absolute;left:calc(var(--stop) * 88% / 3);bottom:12px;width:clamp(42px,12%,86px);height:36px;border-radius:8px 9px 3px 3px;background:linear-gradient(#ffd28a,#a86837);border:2px solid #ffce79;z-index:1}
+.yard-train canvas{position:absolute;bottom:1px;width:100%;left:0;transform:translateY(-7%) scale(1.2);pointer-events:none}
+.yard-train i{position:absolute;bottom:-12px;left:0;right:0;color:#061a26;font-style:normal;text-shadow:0 1px #b7cdd2}
+.yard-launch{min-height:47px;padding-top:4px;display:flex;gap:5px;justify-content:center;flex-wrap:wrap}
+[data-yard="depart"],[data-yard^="start"]:first-child{background:#ffca71;color:#3b271b;font-weight:800}
+.yard-status{min-height:1.7em;font-size:15px;color:#ffdfa7;margin:10px 0 5px}
+.yard-patterns{margin:4px 0;color:#b3efd1}
+.yard-work{display:grid;grid-template-columns:minmax(180px,1.2fr) minmax(110px,1fr);align-items:center;gap:10px}
+#yardBoard{display:block;width:min(100%,310px);height:auto;margin:0 auto;background:#10283c;border:1px solid #486f80;border-radius:15px;touch-action:none;cursor:grab}
+.yard-depot{margin-top:4px;touch-action:none;cursor:grab;background:#ffcd85;color:#3a261e}
+.yard-editor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.yard-editor button{background:#21465e;border:1px solid #6e9dae;border-radius:8px;min-height:47px;padding:3px;color:#e4f4f5;cursor:grab;touch-action:none}
+.yard-editor button[aria-pressed=true]{background:#3c7767;border-color:#a3efcf}
+.yard-editor small,.yard-editor strong{display:block}
+.yard-editor small{font-size:10px}
+.yard-editor strong{font-size:17px}
+.yard-menu,.yard-actions{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:430px){.yard-work{gap:4px;grid-template-columns:minmax(140px,1.12fr) minmax(105px,1fr)}.yard-stations{font-size:12px}.yard-stations b{font-size:10px}.yard-track{height:76px}.yard-editor button{min-height:39px}.yard-status{font-size:13px}}
+
 .card:has([data-cargo]){max-height:none}
 </style>
 </head>
@@ -63,7 +90,22 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ffd4
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-const Music={arrive(){},bump(){}};
+let audio;
+function playNotes(notes){
+ try{
+  audio??=new AudioContext();
+  if(audio.state!=='running')return;
+  notes.forEach((note,i)=>{
+   const at=audio.currentTime+i*.13,osc=audio.createOscillator(),gain=audio.createGain();
+   osc.frequency.value=note;gain.gain.setValueAtTime(.0001,at);
+   gain.gain.exponentialRampToValueAtTime(.075,at+.02);
+   gain.gain.exponentialRampToValueAtTime(.0001,at+.25);
+   osc.connect(gain).connect(audio.destination);osc.start(at);osc.stop(at+.26);
+  });
+ }catch{}
+}
+document.addEventListener('pointerdown',()=>{try{audio??=new AudioContext();audio.resume()}catch{}},{once:true});
+const Music={arrive:()=>playNotes([392,494,587,784]),bump:()=>playNotes([196,147])};
 let view='';
 function showModal(type,html){
  const heading=$('details').querySelector('h2')?.textContent;
@@ -408,8 +450,202 @@ const CargoUI=(()=>{
  return {home};
 })();
 
-$('cargoHome').onclick=CargoUI.home;
-CargoUI.home();
+const CargoYard=(()=>{
+ const C=Cargo;
+ const levels=[
+  {name:'第一班货车',note:'车上少了一块。把仓库里的积木拖上车，再拉杆发车。',start:[0,1,0,0,2,1,0,3,2],target:7,depot:true},
+  {name:'只搬一块',note:'这辆车重量刚好，但扫描窗看见了 8 块。挪一块，让它只看见 7 块。',start:[0,0,0,0,2,0,2,3,3],target:7,limit:1},
+  {name:'同一张货单',note:'找两种不同的装法。两辆车都要有 10 块，扫描窗都要只看见 7 块。',start:[0,0,0,1,2,0,2,3,2],target:7,two:true},
+ ];
+ const copy=a=>a.slice();
+ const key=a=>a.join('');
+ const countMoved=(a,b)=>a.reduce((total,n,i)=>total+Math.max(0,n-b[i]),0);
+ function move(a,from,to){
+  if(from===to||from<0&&to<0||from>=0&&!a[from]||to>=0&&a[to]>=3)return null;
+  const b=copy(a);
+  if(from>=0)b[from]--;
+  if(to>=0)b[to]++;
+  return b;
+ }
+ function inspect(a,level,known=[]){
+  const weight=C.sum(a);
+  if(weight!==10)return {station:'scale',weight};
+  const visible=C.visible(a);
+  if(visible.length!==level.target)return {station:'scan',weight,visible};
+  if(level.limit&&countMoved(level.start,a)>level.limit)return {station:'limit',weight,visible};
+  if(known.includes(key(a)))return {station:'repeat',weight,visible};
+  return {station:'finish',weight,visible};
+ }
+ return {levels,move,inspect,countMoved,key};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=CargoYard;
+
+const YardGame=(()=>{
+ const Y=CargoYard,C=Cargo;
+ const slotLabels=['前排左','前排中','前排右','中排左','中排中','中排右','后排左','后排中','后排右'];
+ const storeKey='moon-cargo-yard-1';
+ let session,drag,epoch=0,lastTrack=0;
+ function read(){try{return JSON.parse(localStorage.getItem(storeKey))||{}}catch{return {}}}
+ let saved=read();
+ const button=(label,action)=>'<button class="soft" data-yard="'+action+'">'+label+'</button>';
+ function start(i){
+  epoch++;clearDrag();
+  session={i,a:Y.levels[i].start.slice(),undo:[],known:Y.levels[i].two?[...(saved[i]?.patterns||[])]:[],selected:null,running:false,stage:0,message:'',scan:null};
+  if(session.known.length>=2)session.known=[];
+  lastTrack=0;render();
+ }
+ function menu(){
+  epoch++;clearDrag();session=null;
+  showModal('yard','<h2 id="dialogName">货运站</h2><div class="yard-menu">'+
+   Y.levels.map((l,i)=>button((i+1)+' · '+l.name+(saved[i]?.done?' ★':''),'start:'+i)).join('')+
+   button('积木练习 · 原有六关','practice')+'</div>');
+ }
+ function clearDrag(){drag?.ghost.remove();drag=null}
+ function render(){
+  const s=session,l=Y.levels[s.i];
+  const controls=s.running?'':s.stage===3
+   ?button('退回装货区','return')+(s.i<2&&saved[s.i]?.done?button('下一趟货运','start:'+(s.i+1)):'')+button('再玩本关','start:'+s.i)
+   :s.stage?button('退回装货区','return'):button('拉杆发车','depart');
+  showModal('yard','<h2 id="dialogName">'+l.name+'</h2><p class="yard-mission">'+l.note+'</p>'+
+   '<div class="yard-scene"><div class="yard-night" aria-hidden="true">✦　　✧　　　☾　　　　　✦</div>'+
+   '<div class="yard-stations"><span>装货区</span><span>称重台<br><b>10 块</b></span><span>扫描门<br><b>可见 '+l.target+' 块</b></span><span>到站</span></div>'+
+   '<div class="yard-track"><div class="yard-train" style="--stop:'+s.stage+'"><canvas id="yardMini" width="280" height="240"></canvas><i>●　●</i></div></div>'+
+   '<div class="yard-launch">'+controls+'</div></div>'+
+   '<p class="yard-status" role="status" aria-live="polite">'+(s.message||'拖动货盘上最上面的一块积木，也可以先点选积木，再点目标货位。')+'</p>'+
+   (l.two?'<p class="yard-patterns">不同装法 '+Math.min(s.known.length,2)+' / 2</p>':'')+
+   '<div class="yard-work"><div><canvas id="yardBoard" width="280" height="240" aria-label="3D 货盘，可拖动积木或用下方货位按钮操作"></canvas>'+
+   (l.depot?'<button class="soft yard-depot" data-yard="depot" data-yard-src="-1" data-yard-drop="-1">◆ 仓库积木</button>':'')+'</div>'+
+   '<div class="yard-editor">'+s.a.map((h,i)=>'<button data-yard="slot:'+i+'" data-yard-drop="'+i+'" '+(h?'data-yard-src="'+i+'" ':'')+'aria-pressed="'+(s.selected===i)+'"><small>'+slotLabels[i]+'</small><strong>'+h+'</strong></button>').join('')+'</div></div>'+
+   '<div class="yard-actions">'+button('撤销搬运','undo')+button('重摆','reset')+button('关卡地图','menu')+button('原有六道练习','practice')+'</div>');
+  paint($('yardBoard'),s.a,s.scan,s.selected);
+  paint($('yardMini'),s.a,s.scan,null);
+  const train=$('details').querySelector('.yard-train');
+  if(lastTrack!==s.stage&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   train.animate([{left:(lastTrack/3*88)+'%'},{left:(s.stage/3*88)+'%'}],{duration:s.stage===0?360:780,easing:'ease-in-out'});
+  }
+  lastTrack=s.stage;
+ }
+ function paint(canvas,a,scan,selected){
+  const ctx=canvas.getContext('2d'),hits=[];
+  const p=pts=>pts.map(C.project);
+  function draw(points,color,cell){
+   const path=new Path2D();points.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));path.closePath();
+   ctx.fillStyle=color;ctx.fill(path);ctx.strokeStyle='#11263a';ctx.lineWidth=1.2;ctx.stroke(path);
+   hits.push({path,cell});
+  }
+  for(let y=0;y<3;y++)for(let x=0;x<3;x++)draw(p([[x,y,0],[x+1,y,0],[x+1,y+1,0],[x,y+1,0]]),(x+y)%2?'#396779':'#4c8390',y*3+x);
+  for(const q of C.cubes(a).sort((a,b)=>C.depth(a)-C.depth(b))){
+   const cell=q.y*3+q.x;
+   const colors=selected===cell?['#d89543','#e9a950','#ffe29b']:scan?
+    scan.includes(q.id)?['#218f85','#41b59a','#a3f8c5']:['#615c82','#82729e','#c1afe1']:
+    ['#348d97','#48b5a5','#8cf0d3'];
+   C.faces(q).forEach((f,i)=>draw(f,colors[i],cell));
+  }
+  canvas.cell=(x,y)=>{
+   const r=canvas.getBoundingClientRect();
+   return hits.slice().reverse().find(h=>ctx.isPointInPath(h.path,(x-r.left)*280/r.width,(y-r.top)*240/r.height))?.cell;
+  };
+ }
+ function stage(n,message,scan=null){
+  session.stage=n;session.message=message;session.scan=scan;render();
+ }
+ function saveRun(result){
+  const s=session,l=Y.levels[s.i],previous=saved[s.i]||{};
+  if(l.two)s.known.push(Y.key(s.a));
+  saved={...saved,[s.i]:{done:previous.done||!l.two||s.known.length>=2,patterns:l.two?s.known.slice():[]}};
+  try{localStorage.setItem(storeKey,JSON.stringify(saved))}catch{}
+  if(!l.two||s.known.length>=2)Music.arrive();
+  stage(3,l.two&&s.known.length===1?'第一辆已到站。返回后挪几块，让另一种摆法也过两道门。':'到站了！可以原样再跑，也可以换一种搭法。',result.visible);
+ }
+ async function depart(){
+  if(!session||session.running||session.stage)return;
+  const s=session,l=Y.levels[s.i],id=++epoch;
+  const result=Y.inspect(s.a,l,s.known);
+  const wait=()=>new Promise(r=>setTimeout(r,840));
+  s.running=true;stage(1,'列车正驶向称重台…');await wait();if(epoch!==id)return;
+  if(result.station==='scale'){
+   s.running=false;Music.bump();
+   stage(1,'称重台停住了：'+result.weight+' 块。货单需要 10 块，退回去调整吧。');return;
+  }
+  stage(2,'称重通过。列车正驶向扫描门…');await wait();if(epoch!==id)return;
+  s.running=false;
+  if(result.station==='scan'){
+   Music.bump();stage(2,'扫描门只放行能看到 '+l.target+' 块的货堆。绿色是窗口能看到的 '+result.visible.length+' 块。',result.visible);return;
+  }
+  if(result.station==='limit'){
+   stage(2,'两台机器都通过了！这趟还要遵守只搬一块的约定。可以退回撤销几次再试。',result.visible);return;
+  }
+  if(result.station==='repeat'){
+   stage(2,'这辆车的摆法已经到过站了。退回去换个摆法，再发一趟。',result.visible);return;
+  }
+  saveRun(result);
+ }
+ function canEdit(){return session&&!session.running&&session.stage===0}
+ function place(from,to){
+  const s=session,l=Y.levels[s.i];
+  if(!canEdit()||(!l.depot&&(from<0||to<0)))return;
+  const a=Y.move(s.a,from,to);s.selected=null;
+  if(!a){s.message='这里放不下，或者这格没有可搬的积木。';render();return}
+  s.undo.push(s.a);s.a=a;s.scan=null;s.message=l.limit?'相对原车已挪动 '+Y.countMoved(l.start,a)+' 块。':'货已装好，随时可以拉杆试车。';render();
+ }
+ function slot(to){
+  if(!canEdit())return;
+  if(session.selected!==null&&session.selected!==to){place(session.selected,to);return}
+  session.selected=session.selected===to?null:to;
+  session.message=session.selected===null?'已取消选中。':'选好了。现在点另一个货位，把最上面那块移过去。';render();
+ }
+ const panel=$('details');
+ panel.addEventListener('click',e=>{
+  const b=e.target.closest('[data-yard]');
+  if(!b)return;
+  const [action,i]=b.dataset.yard.split(':');
+  if(action==='menu'){menu();return}
+  if(action==='practice'){epoch++;clearDrag();session=null;CargoUI.home();return}
+  if(action==='start'){start(Number(i));return}
+  if(!session||session.running)return;
+  if(action==='depart')depart();
+  if(action==='return'){session.message='货堆已原样退回。可以挪积木，也可以直接再跑一趟。';stage(0,session.message)}
+  if(action==='reset'){const known=session.known;start(session.i);session.known=known;render()}
+  if(action==='undo'&&canEdit()&&session.undo.length){session.a=session.undo.pop();session.selected=null;session.message='已撤销上一次搬运。';render()}
+  if(action==='slot')slot(Number(i));
+  if(action==='depot')slot(-1);
+ });
+ function pointTarget(e){
+  const el=document.elementFromPoint(e.clientX,e.clientY);
+  if(el?.id==='yardBoard')return el.cell(e.clientX,e.clientY);
+  const val=el?.closest('[data-yard-drop]')?.dataset.yardDrop;
+  return val===undefined?undefined:Number(val);
+ }
+ panel.addEventListener('pointerdown',e=>{
+  if(!canEdit()||e.button!==0)return;
+  const source=e.target.closest('[data-yard-src]'),isBoard=e.target.id==='yardBoard';
+  const from=isBoard?pointTarget(e):source?Number(source.dataset.yardSrc):undefined;
+  if(from===undefined)return;
+  if(from>=0&&!session.a[from]){if(isBoard&&session.selected!==null)slot(from);return}
+  const ghost=document.createElement('div');ghost.className='cargo-ghost';ghost.textContent='◆';
+  ghost.style.display='none';document.body.append(ghost);
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,from,ghost,moved:false,board:isBoard};
+  e.target.setPointerCapture(e.pointerId);
+ });
+ panel.addEventListener('pointermove',e=>{
+  if(drag?.id!==e.pointerId)return;
+  drag.moved ||= Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5;
+  if(drag.moved){drag.ghost.style.display='block';drag.ghost.style.transform='translate('+e.clientX+'px,'+e.clientY+'px)'}
+ });
+ panel.addEventListener('pointerup',e=>{
+  if(drag?.id!==e.pointerId)return;
+  const {from,moved,x,y,board}=drag,target=pointTarget(e);
+  clearDrag();
+  if(moved||Math.hypot(x-e.clientX,y-e.clientY)>5){if(target!==undefined&&target!==from)place(from,target)}
+  else if(board)slot(from);
+ });
+ panel.addEventListener('pointercancel',clearDrag);
+ $('cargoHome').onclick=menu;
+ const firstUncleared=Y.levels.findIndex((_,i)=>!saved[i]?.done);
+ start(Math.max(0,firstUncleared));
+ return {menu};
+})();
+
 })();
 </script>
 </body>
