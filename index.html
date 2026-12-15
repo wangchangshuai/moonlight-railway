@@ -80,7 +80,7 @@ button.gold svg{color:#653508;fill:currentColor;stroke-width:1.1}.gold.ready{ani
 <div id="area"><canvas id="board" tabindex="0" aria-label="铁路拼图。点击铁轨旋转，或用方向键选择，空格旋转，回车发车。"></canvas></div>
 <footer id="controls"><button id="backstep" data-icon="undo">撤销</button><button id="reset" data-icon="reset">重来</button><button id="hint" data-icon="idea">提示</button><button id="run" class="gold" data-icon="play">发车</button></footer>
 </main>
-<button aria-label="点亮月亮" id="moon"></button><canvas id="surprise" role="img" aria-label="睿宝号烟花秀，点击返回" hidden></canvas>
+<button aria-label="点亮月亮" id="moon"></button><canvas id="surprise" tabindex="-1" role="img" aria-label="睿宝号烟花秀，点击返回" hidden></canvas>
 <div id="overlay" class="veil" hidden><section class="card" role="dialog" aria-modal="true" aria-labelledby="dialogName"><button class="close" id="close" aria-label="关闭" data-icon="close"></button><div id="details"></div></section></div>
 <div id="cinema" class="cinema" hidden><canvas id="cab"></canvas><nav><button class="mini" id="return" data-icon="back">回到地图</button><button class="mini" id="toot" data-icon="horn">鸣笛</button></nav></div>
 <div id="notice" role="status" hidden></div>
@@ -1474,7 +1474,7 @@ function resize(){
  const r=$('area').getBoundingClientRect();
  unit=min(r.width/9.7,r.height/5.96,161);
  board.style.width=unit*9.8+'px';board.style.height=unit*6+'px';
- c=layer(board,unit*9.8,unit*6,D);paintSky();fitMoon();if(current)garden(current,!!editor)
+ c=layer(board,unit*9.8,unit*6,D);paintSky();fitMoon();if(wish)partyCtx=layer($('surprise'),W,H,D);if(current)garden(current,!!editor)
 }
 function shake(i,dir=1){
  const old=anim[i],tilt=old?old.amount*clamp(1-(clock-old.time)/.23,0,1)**3:0;
@@ -1764,7 +1764,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
   if(inCab)exitCab();else if(dialog)hideModal();else if(ride)cancelRide();else if(editor)toggleEditor();return
  }
- if(inCab){if(e.code==='Space'){e.preventDefault();Cab.whistle()}return}
+ if(inCab){if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();Cab.whistle()}return}
  if(dialog||e.altKey||e.metaKey||e.ctrlKey)return;
  if(e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return;
  unlock();
@@ -1779,10 +1779,11 @@ document.addEventListener('keydown',e=>{
   else{const x=clamp(focused%7+dx[d],0,6),y=clamp(floor(focused/7)+dy[d],0,4);focused=y*7+x}
  }
 });
-let wish=0,letters=[],fireworks=[],partyCtx;
+let wish=0,letters=[],fireworks=[],partyCtx,partyFrame;
 function celebrate(){
  if(wish||ride||dialog||inCab||editor)return;
  const scene=$('surprise');scene.hidden=false;partyCtx=layer(scene,W,H,D);
+ $('app').inert=true;$('moon').hidden=true;scene.focus({preventScroll:true});
  const mask=document.createElement('canvas');mask.width=700;mask.height=240;
  const pen=mask.getContext('2d');pen.font='900 194px "PingFang SC","Microsoft YaHei",sans-serif';
  pen.textAlign='center';pen.textBaseline='middle';pen.fillStyle='#fff';pen.fillText('睿宝号',350,131);
@@ -1833,11 +1834,14 @@ function celebrate(){
   }
   c.globalAlpha=fade;at(tx,ty,min(1.7,W/480));motes(0,0,0,t,true);engine(0,0,0,t*160,t,true);c.restore();
   c.globalAlpha=fade*.88;label(W*.5,H*.866,'爸爸和睿宝的专属列车',clamp(W/42,15,21),'#ffefd0',560);
-  c.globalAlpha=1;requestAnimationFrame(party)
+  c.globalAlpha=1;partyFrame=requestAnimationFrame(party)
  }
- requestAnimationFrame(party)
+ partyFrame=requestAnimationFrame(party)
 }
-function endParty(){wish=0;$('surprise').hidden=true;letters=[];fireworks=[]}
+function endParty(){
+ cancelAnimationFrame(partyFrame);wish=0;$('surprise').hidden=true;letters=[];fireworks=[];
+ $('app').inert=false;$('moon').hidden=false;$('moon').focus({preventScroll:true});
+}
 $('surprise').onclick=endParty;
 $('moon').onclick=celebrate;
 function fitMoon(){
