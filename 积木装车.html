@@ -76,11 +76,36 @@ const Cargo=(()=>{
  function cubes(a){
   return a.flatMap((h,i)=>Array.from({length:h},(_,z)=>({x:i%3,y:Math.floor(i/3),z,id:i*3+z})));
  }
+ const project=([x,y,z])=>[38+38*x+25*y,172+14*x-17*y-33*z];
+ function faces({x,y,z,w=1,d=1,h=1}){
+  return [
+   [[x+w,y,z],[x+w,y+d,z],[x+w,y+d,z+h],[x+w,y,z+h]],
+   [[x,y,z],[x+w,y,z],[x+w,y,z+h],[x,y,z+h]],
+   [[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]],
+  ].map(face=>face.map(project));
+ }
+ const depth=q=>q.x-q.y+q.z;
  function visible(a){
-  // A cube is observable from above, from the front or from the right.
-  return cubes(a).filter(({x,y,z})=>z===a[y*3+x]-1 ||
-   Array.from({length:y},(_,j)=>a[j*3+x]).every(h=>h<=z) ||
-   a.slice(y*3+x+1,y*3+3).every(h=>h<=z)).map(c=>c.id);
+  // Rasterize the same faces and depth order as the fixed-angle view.
+  const screen=new Uint8Array(280*240);
+  for(const item of cubes(a).sort((a,b)=>depth(a)-depth(b))){
+   for(const points of faces(item)){
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+    for(let y=Math.max(0,Math.min(...ys));y<Math.min(240,Math.max(...ys));y++){
+     for(let x=Math.max(0,Math.min(...xs));x<Math.min(280,Math.max(...xs));x++){
+      let positive=false,negative=false;
+      for(let i=0;i<4;i++){
+       const [u,v]=points[i],[r,s]=points[(i+1)%4];
+       const cross=(r-u)*(y+.5-v)-(s-v)*(x+.5-u);
+       positive ||= cross>0;negative ||= cross<0;
+       if(positive&&negative)break;
+      }
+      if(!(positive&&negative))screen[y*280+x]=item.id+1;
+     }
+    }
+   }
+  }
+  return [...new Set(screen)].filter(Boolean).map(n=>n-1).sort((a,b)=>a-b);
  }
  const pair=[[2,1,0,1,1,0,0,0,0],[2,1,0,2,1,0,0,0,0]];
  const alternate=[[2,0,0,0,1,0,0,0,0],[2,1,0,0,1,0,0,0,0]];
@@ -89,7 +114,7 @@ const Cargo=(()=>{
   if(k===1)return a.map(n=>Number(n>0));
   return a[0];
  }
- return {piles,sum,projection,equal,bricks,touch,brickCase,gray,cubes,visible,pair,alternate,inspect};
+ return {piles,sum,projection,equal,bricks,touch,brickCase,gray,cubes,visible,project,faces,depth,pair,alternate,inspect};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Cargo;
 
@@ -106,7 +131,7 @@ const CargoUI=(()=>{
  const target=()=>variant?11:10;
  const arrangements=[[0,1,0,0,2,1,0,3,3],[0,0,0,0,2,0,2,3,3]];
  function grayCase(){
-  const a=variant?[3,3,0,3,3,2,1,2,0]:C.gray.slice(),v=C.visible(a),ids=new Set([...C.cubes(a).filter(q=>!v.includes(q.id)).map(q=>q.id),...(variant?v.slice(-9):v.slice(0,9))]);
+  const a=variant?[3,3,0,3,3,2,1,2,0]:C.gray.slice(),v=C.visible(a),ids=new Set([...C.cubes(a).filter(q=>!v.includes(q.id)).slice(0,5).map(q=>q.id),...(variant?v.slice(-9):v.slice(0,9))]);
   return {a,ids};
  }
  function start(i,v=false,staticMode=false){
@@ -197,23 +222,21 @@ const CargoUI=(()=>{
    if(kind==='gray')gray=grayCase().ids;
    items=C.cubes(a).map(q=>({...q,w:1,d:1,h:1}));
   }
-  const project=([x,y,z])=>[100+38*x-25*y,172+14*x-17*y-33*z];
+  const project=C.project;
   const hits=[];
   ctx.fillStyle='#142d48';ctx.fillRect(0,0,280,240);
   ctx.fillStyle='#b9dbe9';ctx.font='13px sans-serif';ctx.fillText('靠近你的一排 ↓',12,221);
   function polygon(points,color,item){
-   const pixels=points.map(project);ctx.beginPath();pixels.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
+   const pixels=points;ctx.beginPath();pixels.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
    ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#14243d';ctx.lineWidth=1.5;ctx.stroke();
    hits.push({path:new Path2D(),item,pixels});
   }
-  items.sort((a,b)=>(a.x-a.y+a.z)-(b.x-b.y+b.z));
+  items.sort((a,b)=>C.depth(a)-C.depth(b));
   for(const q of items){
    const {x,y,z,w,d,h,id}=q;
    const muted=kind==='gray'&&gray.has(id),marked=marks.has(kind==='pile'?i*30+id:id),gold=marked||kind==='bricks'&&focus===id;
    const colors=gold?['#ffda73','#be8130','#e7a646']:muted?['#a1abb9','#647081','#8290a0']:kind==='gray'?['#f4f5f9','#c8d7e1','#e2e9ee']:['#6be3c7','#298b91','#49b8aa'];
-   polygon([[x+w,y,z],[x+w,y+d,z],[x+w,y+d,z+h],[x+w,y,z+h]],colors[1],q);
-   polygon([[x,y,z],[x+w,y,z],[x+w,y,z+h],[x,y,z+h]],colors[2],q);
-   polygon([[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]],colors[0],q);
+   C.faces(q).forEach((face,i)=>polygon(face,colors[[1,2,0][i]],q));
    if(kind==='bricks'){const [px,py]=project([x+w/2,y+d/2,z+h]);ctx.fillStyle='#102541';ctx.font='bold 15px sans-serif';ctx.fillText(brickLabel(id),px-4,py+4)}
   }
   if((kind==='gray'||kind==='pile')&&!done&&!staticTask)canvas.onclick=e=>{
