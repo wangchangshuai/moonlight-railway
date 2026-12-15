@@ -204,7 +204,7 @@ const CargoUI=(()=>{
    '<div class="cargo-actions">'+actions+btn('装车地图','home')+'</div><p role="status">'+message+'</p>');
   if(card)card.scrollTop=scroll||0;
   const input=$('cargoAnswer');if(input)input.oninput=()=>answer=input.value;
-  $('details').querySelectorAll('[data-chart]').forEach(draw);
+  $('details').querySelectorAll('[data-chart]').forEach(canvas=>draw(canvas));
  }
  function describe(x,k){return k===1?x.map((n,i)=>n?'货位 '+(i+1):'').filter(Boolean).join('、'):Array.isArray(x)?x.join('、')+' 层':x+' 层'}
  function brickLabel(i){return String.fromCharCode(65+(variant?C.bricks.length-1-i:i))}
@@ -293,6 +293,7 @@ const CargoUI=(()=>{
    })?.item
   }
   canvas.cargoHit=hitAt;
+  if(canOrbit(kind))canvas.setAttribute('aria-label',yaw===0?'3D 积木，验货视角，左右拖动可旋转':'3D 积木，已旋转 '+Math.round(yaw*180/Math.PI)+' 度');
   if(!bind)return;
   let orbit=null,suppressClick=false;
   if(canOrbit(kind)){
@@ -309,10 +310,14 @@ const CargoUI=(()=>{
     if(Math.abs(delta)>4)orbit.moved=true;
     if(orbit.moved)rotate(orbit.start+delta*0.018)
    };
-   canvas.onpointerup=canvas.onpointercancel=e=>{
+   canvas.onpointerup=e=>{
     if(orbit?.id!==e.pointerId)return;
-    suppressClick=orbit.moved;orbit=null
+    const delta=e.clientX-orbit.x;
+    suppressClick=orbit.moved||Math.abs(delta)>4;
+    if(suppressClick)rotate(orbit.start+delta*0.018);
+    orbit=null
    };
+   canvas.onpointercancel=()=>{orbit=null};
    canvas.onkeydown=e=>{
     if(!['ArrowLeft','ArrowRight','Home'].includes(e.key))return;
     e.preventDefault();
