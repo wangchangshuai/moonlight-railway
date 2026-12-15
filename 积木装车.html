@@ -49,6 +49,10 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ffd4
 .cargo-haul{touch-action:none;cursor:grab}
 .cargo-dock{margin:10px 0;padding:12px;border:2px dashed #9ec4cd;border-radius:12px;background:#112c40;color:#d5efec;font-weight:700}
 .cargo-dock.cargo-hover{background:#2e655e;border-color:#8bf0bf}
+.cargo-orbit{touch-action:none;cursor:grab}
+.cargo-orbit:active{cursor:grabbing}
+.cargo-board.cargo-hover{outline:3px solid #8bf0bf;outline-offset:2px}
+.cargo-viewtools{display:flex;justify-content:center;align-items:center;gap:8px;color:#cbe6e7;font-size:14px}
 
 .card:has([data-cargo]){max-height:none}
 </style>
@@ -137,6 +141,7 @@ const CargoUI=(()=>{
  const C=Cargo, titles=['哪车正好装满','藏了几块灰积木','谁恰好贴着三块砖','倒过来摆货','最省和最满','只能查一次'];
  let level=0,variant=false,staticTask=false,marks=new Set(),selected=new Set(),focus=-1,boot=[],second=[],answer='',message='',hinted=false,done=false,look=-1,secret=0;
  let progress={},resetScroll=true;
+ const angles=new Map();
  try{progress=JSON.parse(localStorage.getItem('moon-cargo-1'))||{}}catch{}
  const btn=(s,action)=>'<button class="soft" data-cargo="'+action+'">'+s+'</button>';
  const empty=()=>Array(9).fill(0);
@@ -150,12 +155,13 @@ const CargoUI=(()=>{
   return {a,ids};
  }
  function start(i,v=false,staticMode=false){
-  level=i;variant=v;staticTask=staticMode;resetScroll=true;marks=new Set();selected=new Set();focus=-1;boot=empty();second=empty();answer='';message='';hinted=false;done=false;look=-1;secret=Math.random()<.5?0:1;render()
+  level=i;variant=v;staticTask=staticMode;resetScroll=true;angles.clear();marks=new Set();selected=new Set();focus=-1;boot=empty();second=empty();answer='';message='';hinted=false;done=false;look=-1;secret=Math.random()<.5?0:1;render()
  }
  function home(){
   showModal('cargo','<h2 id="dialogName">积木装车</h2><div class="lineup">'+btn('试装一车','start:0')+btn('直接挑战','start:3')+'</div><div class="grid">'+titles.map((t,i)=>btn((i+1)+' · '+t+(progress[i]?.base?' ★':''),'start:'+i)).join('')+'</div>');
  }
- function chart(kind,index=0){return '<canvas class="cargo-board" width="280" height="240" data-chart="'+kind+':'+index+'" aria-label="积木图，前排在下方"></canvas>'}
+ function chart(kind,index=0){const orbit=canOrbit(kind);return '<canvas class="cargo-board'+(orbit?' cargo-orbit':'')+'" width="280" height="240" data-chart="'+kind+':'+index+'" aria-label="'+(orbit?'3D 积木，拖动旋转，方向键也可旋转':'积木图，参考视角')+'"'+(orbit?' tabindex="0"':'')+'></canvas>'}
+ function canOrbit(kind){return !staticTask&&(kind==='pile'||kind==='build'||done&&(kind==='gray'||kind==='bricks'))}
  function editor(a,k){
   return '<div class="cargo-workbench">'+chart('build',k)+'<div class="cargo-palette"><button class="cargo-crate" data-drag-block="'+k+'" aria-label="拖一块积木到货位"><span>◆</span> 拖积木到货位</button></div></div><div class="cargo-editor">'+a.map((h,i)=>'<div data-drop="'+k+':'+i+'"><small>'+['前','中','后'][Math.floor(i/3)]+(i%3+1)+'</small><strong>'+h+'</strong>'+btn('＋','edit:'+k+':'+i+':1')+btn('−','edit:'+k+':'+i+':-1')+'</div>').join('')+'</div>';
  }
@@ -189,6 +195,7 @@ const CargoUI=(()=>{
    if(look<0)content+=views.map((t,i)=>btn('看'+t,'check:'+i)).join('');
    else content+='<p>'+views[look]+'结果 · '+describe(C.inspect(pair[secret],look),look)+'</p>'+pair.map((_,i)=>btn((selected.has(i)?'✓ ':'')+'发货的是 '+(i?'B':'A'),'pick:'+i)).join('');
   }
+  if((level===0||level===3||level===4)&&!staticTask)content='<div class="cargo-viewtools">左右拖动画面旋转 '+btn('回到验货视角','view')+'</div>'+content;
   if(done)content='<div class="cargo-depart" aria-label="列车已发车"><span>🚂</span><b>验货完成，出发！</b></div>'+content;
   const actions=done?btn('换题练习','variant')+(level<3&&!staticTask?btn('独立静态题','transfer'):'')+(level<5?btn('下一关','start:'+(level+1)):btn('返回装车地图','home')):btn('提交验货','submit')+(staticTask?'':btn('提示','hint')+btn('查看拆解','reveal'))+btn('重来','retry');
   const card=$('details').closest?.('.card'),scroll=resetScroll?0:card?.scrollTop;
@@ -230,7 +237,7 @@ const CargoUI=(()=>{
   progress[level]={...old,[key]:old[key]==='independent'||!hinted?'independent':'assisted'};
   try{localStorage.setItem('moon-cargo-1',JSON.stringify(progress))}catch{}
  }
- function draw(canvas){
+ function draw(canvas,bind=true){
   const [kind,n]=canvas.dataset.chart.split(':'),i=Number(n),ctx=canvas.getContext('2d');
   let items,gray;
   if(kind==='bricks')items=C.brickCase(variant).pieces.map(([x,y,z,w,d,h],id)=>({x,y,z,w,d,h,id}));
@@ -239,27 +246,83 @@ const CargoUI=(()=>{
    if(kind==='gray')gray=grayCase().ids;
    items=C.cubes(a).map(q=>({...q,w:1,d:1,h:1}));
   }
-  const project=C.project;
+  const yaw=angles.get(canvas.dataset.chart)||0;
+  const cam=Math.atan2(-38,25)+yaw;
+  const vx=Math.cos(cam),vy=Math.sin(cam);
+  const cos=Math.cos(yaw),sin=Math.sin(yaw);
+  const project=yaw===0?C.project:([x,y,z])=>C.project([
+   1.5+cos*(x-1.5)+sin*(y-1.5),
+   1.5-sin*(x-1.5)+cos*(y-1.5),z
+  ]);
+  function visibleFaces(q){
+   if(yaw===0)return C.faces(q);
+   const {x,y,z,w,d,h}=q,side=x+(vx>0?w:0),row=y+(vy>0?d:0);
+   return [
+    [[side,y,z],[side,y+d,z],[side,y+d,z+h],[side,y,z+h]],
+    [[x,row,z],[x+w,row,z],[x+w,row,z+h],[x,row,z+h]],
+    [[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]]
+   ].map(face=>face.map(project));
+  }
+  const depth=yaw===0?C.depth:q=>vx*q.x+vy*q.y+q.z;
   const hits=[];
   ctx.fillStyle='#142d48';ctx.fillRect(0,0,280,240);
-  ctx.fillStyle='#b9dbe9';ctx.font='13px sans-serif';ctx.fillText('靠近你的一排 ↓',12,221);
+  ctx.fillStyle='#b9dbe9';ctx.font='13px sans-serif';ctx.fillText(yaw===0?'验货视角 · 前排 ↓':'旋转查看 · 可回到验货视角',12,229);
   function polygon(points,color,item){
    const pixels=points;ctx.beginPath();pixels.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
    ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#14243d';ctx.lineWidth=1.5;ctx.stroke();
-   hits.push({path:new Path2D(),item,pixels});
+   hits.push({item,pixels});
   }
-  items.sort((a,b)=>C.depth(a)-C.depth(b));
+  if(kind==='build')for(let y=0;y<3;y++)for(let x=0;x<3;x++){
+   polygon([[x,y,0],[x+1,y,0],[x+1,y+1,0],[x,y+1,0]].map(project),
+    (x+y)%2?'#315b6c':'#3d6978',{x,y,ground:true});
+  }
+  items.sort((a,b)=>depth(a)-depth(b));
   for(const q of items){
    const {x,y,z,w,d,h,id}=q;
    const muted=kind==='gray'&&gray.has(id),marked=marks.has(kind==='pile'?i*30+id:id),gold=marked||kind==='bricks'&&focus===id;
    const colors=gold?['#ffda73','#be8130','#e7a646']:muted?['#a1abb9','#647081','#8290a0']:kind==='gray'?['#f4f5f9','#c8d7e1','#e2e9ee']:['#6be3c7','#298b91','#49b8aa'];
-   C.faces(q).forEach((face,i)=>polygon(face,colors[[1,2,0][i]],q));
+   visibleFaces(q).forEach((face,i)=>polygon(face,colors[[1,2,0][i]],q));
    if(kind==='bricks'){const [px,py]=project([x+w/2,y+d/2,z+h]);ctx.fillStyle='#102541';ctx.font='bold 15px sans-serif';ctx.fillText(brickLabel(id),px-4,py+4)}
   }
+  function hitAt(clientX,clientY){
+   const r=canvas.getBoundingClientRect(),x=(clientX-r.left)*280/r.width,y=(clientY-r.top)*240/r.height;
+   return hits.slice().reverse().find(({pixels})=>{
+    const path=new Path2D();
+    pixels.forEach(([a,b],j)=>j?path.lineTo(a,b):path.moveTo(a,b));
+    path.closePath();return ctx.isPointInPath(path,x,y)
+   })?.item
+  }
+  canvas.cargoHit=hitAt;
+  if(!bind)return;
+  let orbit=null,suppressClick=false;
+  if(canOrbit(kind)){
+   const rotate=angle=>{angles.set(canvas.dataset.chart,angle);draw(canvas,false)};
+   canvas.onpointerdown=e=>{
+    if(e.button!==0)return;
+    suppressClick=false;
+    orbit={id:e.pointerId,x:e.clientX,start:angles.get(canvas.dataset.chart)||0,moved:false};
+    canvas.setPointerCapture(e.pointerId)
+   };
+   canvas.onpointermove=e=>{
+    if(!orbit||orbit.id!==e.pointerId)return;
+    const delta=e.clientX-orbit.x;
+    if(Math.abs(delta)>4)orbit.moved=true;
+    if(orbit.moved)rotate(orbit.start+delta*0.018)
+   };
+   canvas.onpointerup=canvas.onpointercancel=e=>{
+    if(orbit?.id!==e.pointerId)return;
+    suppressClick=orbit.moved;orbit=null
+   };
+   canvas.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','Home'].includes(e.key))return;
+    e.preventDefault();
+    rotate(e.key==='Home'?0:(angles.get(canvas.dataset.chart)||0)+(e.key==='ArrowRight'?1:-1)*Math.PI/8)
+   };
+  }
   if((kind==='gray'||kind==='pile')&&!done&&!staticTask)canvas.onclick=e=>{
-   const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*280/r.width,y=(e.clientY-r.top)*240/r.height;
-   const hit=hits.reverse().find(({path,pixels})=>{pixels.forEach(([a,b],j)=>j?path.lineTo(a,b):path.moveTo(a,b));path.closePath();return ctx.isPointInPath(path,x,y)});
-   if(hit&&(kind!=='gray'||gray.has(hit.item.id))){toggle(marks,kind==='pile'?i*30+hit.item.id:hit.item.id);render()}
+   if(suppressClick){suppressClick=false;return}
+   const item=canvas.cargoHit(e.clientX,e.clientY);
+   if(item&&(kind!=='gray'||gray.has(item.id))){toggle(marks,kind==='pile'?i*30+item.id:item.id);render()}
   };
  }
  const toggle=(s,n)=>s.has(n)?s.delete(n):s.add(n);
@@ -281,19 +344,25 @@ const CargoUI=(()=>{
   if(!drag||drag.id!==e.pointerId)return;
   drag.ghost.style.transform='translate('+e.clientX+'px,'+e.clientY+'px)';
   drag.target?.classList.remove('cargo-hover');
-  drag.target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drop]');
-  drag.target?.classList.add('cargo-hover');
+  const under=document.elementFromPoint(e.clientX,e.clientY);
+  drag.target=under?.closest('[data-drop],canvas[data-chart^="build:"]');
+  drag.drop=drag.target?.dataset.drop;
+  if(!drag.drop&&drag.target?.cargoHit){
+   const item=drag.target.cargoHit(e.clientX,e.clientY);
+   if(item)drag.drop=drag.target.dataset.chart.split(':')[1]+':'+(item.y*3+item.x);
+  }
+  if(drag.drop)drag.target.classList.add('cargo-hover');
  }
  panel.addEventListener('pointermove',moveDrag);
  function finishDrag(e,place){
   if(!drag||drag.id!==e.pointerId)return;
   if(place)moveDrag(e);
-  const {ghost,target,board,car}=drag;
+  const {ghost,target,board,car,drop}=drag;
   drag=null;ghost.remove();target?.classList.remove('cargo-hover');
-  if(!place||!target)return;
-  if(car!=null&&target.dataset.drop==='dispatch'){selected=new Set([Number(car)]);submit();render();return}
-  if(car!=null||target.dataset.drop==='dispatch')return;
-  const [dest,i]=target.dataset.drop.split(':').map(Number),a=dest?second:boot;
+  if(!place||!drop)return;
+  if(car!=null&&drop==='dispatch'){selected=new Set([Number(car)]);submit();render();return}
+  if(car!=null||drop==='dispatch')return;
+  const [dest,i]=drop.split(':').map(Number),a=dest?second:boot;
   if(dest!==board)return;
   if(a[i]<3){a[i]++;message='积木装进货位了！'}else message='这格已经装满三层了。';
   render()
@@ -309,6 +378,7 @@ const CargoUI=(()=>{
   if(action==='variant'){start(level,!variant);return}
   if(action==='transfer'){start(level,true,true);return}
   if(action==='retry'){const usedHint=hinted;start(level,variant,staticTask);hinted=usedHint;return}
+  if(action==='view'){angles.clear();render();return}
   if(done)return;
   if(action==='pick')selected=new Set([i]);
   if(action==='toggle')toggle(selected,i);
