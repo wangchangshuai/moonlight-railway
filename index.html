@@ -70,6 +70,45 @@ button.gold svg{color:#653508;fill:currentColor;stroke-width:1.1}.gold.ready{ani
 @media(max-height:570px) and (max-width:650px){.brand{display:none}.nav{margin-left:auto}.heading{text-align:left;justify-self:start;margin:0 0 0 14px}#station{display:none}#guide{max-width:65vw;font-size:12px}h1{font-size:17px}footer button,footer button.gold{padding:0 12px}}
 #moon{position:fixed;z-index:2;border-radius:50%;opacity:0;clip-path:circle(46%)}#moon:focus-visible{opacity:1;outline:2px solid #ffdf8a;outline-offset:-8px}#surprise{position:fixed;inset:0;width:100%;height:100%;z-index:10;cursor:pointer}#firstPerson svg{fill:none;stroke-width:2}
 </style>
+<style>
+#programPanel{display:none}
+#app.program{display:flex;flex-direction:column;overflow:auto;padding:16px max(14px,env(safe-area-inset-right)) 18px max(14px,env(safe-area-inset-left));gap:8px}
+#app.program header{position:relative;inset:auto;margin:0;flex:none}
+#app.program .heading{margin:0 auto;flex:none}
+#app.program .heading h1{font-size:clamp(26px,4vh,43px);margin:3px 0}
+#app.program #area{display:block;flex:1;min-height:0;height:auto;margin:0;overflow:visible}
+#app.program #board,#app.program #controls,#app.program #create{display:none}
+#app.program #programPanel{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(265px,.84fr);gap:clamp(12px,2vw,26px);align-items:center;max-width:1020px;min-height:100%;margin:auto;padding:12px}
+.p-board{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:9px;border:1px solid #85c6de70;border-radius:22px;background:linear-gradient(145deg,#183c57,#102740);box-shadow:0 12px 32px #05142c88;aspect-ratio:7/5}
+.p-cell{position:relative;display:grid;place-items:center;min-width:0;min-height:0;border-radius:9px;background:linear-gradient(145deg,#35637a,#21445d);border:1px solid #a5d8e51f;font-size:clamp(13px,2.4vw,32px);color:#ffe49b;font-weight:850}
+.p-cell.rock{background:linear-gradient(145deg,#414860,#252e46);color:#8795ab}
+.p-cell.beacon{background:#5b4a39;border-color:#f6bd5988}
+.p-cell.collected{background:#28635d;color:#9effd6}
+.p-cell.goal{background:#3c6454}
+.p-cell.gate{border:2px solid currentColor;background:#343c59}
+.p-cell.key-a{color:#ffcc79}.p-cell.key-b{color:#b6a3ff}.p-cell.opened{opacity:.64;border-style:dashed}
+.p-symbol{line-height:1}
+.p-train{position:absolute;inset:9%;border-radius:50%;display:grid;place-items:center;background:linear-gradient(#fff2ac,#ffac42);color:#4b2c18;border:2px solid #fff0b4;box-shadow:0 0 14px #ffcf6ca0;font-size:1.12em;line-height:1}
+.p-editor{padding:clamp(12px,2vw,21px);border:1px solid #83bad45c;background:#142d48e8;border-radius:22px;min-width:0}
+.p-rule{font-size:15px;color:#e1f3ff;line-height:1.55;margin-bottom:12px;text-align:left}
+.p-label{font-size:14px;color:#ffdb83;font-weight:750;margin:8px 0 6px;display:flex;justify-content:space-between}
+.p-label span{color:#b6d5e7}
+.p-palette,.p-actions{display:flex;flex-wrap:wrap;gap:6px}
+.p-command,.p-actions button,.p-slot{border-radius:11px;border:1px solid #80aac272;background:#284b64;color:#eaf6ff;padding:6px 10px;min-height:36px}
+.p-command{flex:1;flex-direction:column;gap:0;padding:4px 6px}
+.p-command b{font-size:23px;line-height:1.1;color:#ffdc88}.p-command small{font-size:11px}
+.p-sequence{min-height:66px;max-height:120px;overflow:auto;display:flex;align-content:flex-start;flex-wrap:wrap;gap:5px;background:#0c2036;border-radius:12px;padding:7px}
+.p-slot{position:relative;min-width:32px;min-height:36px;padding:7px 5px 3px;font-size:19px;color:#ffdc88}
+.p-slot small{position:absolute;top:1px;left:3px;font-size:8px;color:#bcd6e8}
+.p-slot.executing{background:#70542b;border-color:#ffdb82}
+.p-empty{font-size:13px;color:#a9c5d5;align-self:center;padding:5px}
+.p-actions{margin-top:10px}.p-actions button{flex:1;font-size:14px;padding:6px 8px}
+.p-actions .p-run{background:#ffd174;color:#533313;border-color:#ffe29e;font-weight:800}
+.p-status{margin-top:9px;font-size:14px;color:#ffe297;min-height:1.5em;text-align:left;line-height:1.45}
+@media(max-width:700px){#app.program #programPanel{grid-template-columns:1fr;align-content:start;gap:9px;padding:5px 0;max-width:470px}#app.program{gap:5px;padding-top:8px}#app.program #area{flex:none}#app.program .heading #guide{font-size:13px}.p-board{gap:3px;padding:6px;border-radius:16px}.p-editor{padding:10px 12px}.p-rule{font-size:13px;margin-bottom:5px}.p-cell{font-size:clamp(13px,4vw,23px)}.p-sequence{min-height:45px;max-height:88px}}
+@media(prefers-reduced-motion:reduce){.p-train{box-shadow:none}}
+
+</style>
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas><canvas id="starscape" aria-hidden="true"></canvas>
@@ -77,7 +116,7 @@ button.gold svg{color:#653508;fill:currentColor;stroke-width:1.1}.gold.ready{ani
 <header><div class="brand"><canvas width="150" height="138" id="logo"></canvas>月光小火车</div>
 <nav class="nav"><button id="map" data-icon="map">选关</button><button id="create" data-icon="pen">出题</button><button id="sound" class="icon" aria-label="打开声音" title="打开声音"></button></nav></header>
 <div class="heading"><div id="station"></div><h1 id="name"></h1><div id="guide" aria-live="polite"></div></div>
-<div id="area"><canvas id="board" tabindex="0" aria-label="铁路拼图。点击铁轨旋转，或用方向键选择，空格旋转，回车发车。"></canvas></div>
+<div id="area"><canvas id="board" tabindex="0" aria-label="铁路拼图。点击铁轨旋转，或用方向键选择，空格旋转，回车发车。"></canvas><section id="programPanel" aria-label="火车编程挑战"></section></div>
 <footer id="controls"><button id="backstep" data-icon="undo">撤销</button><button id="reset" data-icon="reset">重来</button><button id="hint" data-icon="idea">提示</button><button id="run" class="gold" data-icon="play">发车</button></footer>
 </main>
 <button aria-label="点亮月亮" id="moon"></button><canvas id="surprise" tabindex="-1" role="img" aria-label="睿宝号烟花秀，点击返回" hidden></canvas>
@@ -1423,6 +1462,63 @@ const icon=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[name]+'</s
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
 function button(id,symbol,words){$(id).innerHTML=icon(symbol)+words}
 const levels=Rail.levels,ports=[[],[0,2],[1,3],[0,1],[1,2],[2,3],[3,0]],dx=[0,1,0,-1],dy=[-1,0,1,0],delta=[-7,1,7,-1];
+const ProgramEngine=(()=>{
+ const vectors=[[0,-1],[1,0],[0,1],[-1,0]];
+ const labels={F:'前进',L:'左转',R:'右转',X:'连走两格',C:'一直走到障碍前'};
+ function setup(level){
+  const grid=level.rows.join(''),goals=[...new Set([...grid].filter(c=>/[1-3]/.test(c)))].sort();
+  return {grid,goals,initial:{pos:grid.indexOf('S'),dir:1,stage:0,keys:0}};
+ }
+ function ahead(board,s){
+  const x=s.pos%7+vectors[s.dir][0],y=Math.floor(s.pos/7)+vectors[s.dir][1];
+  if(x<0||x>=7||y<0||y>=5)return -1;
+  const p=y*7+x,c=board.grid[p];
+  if(c==='#'||(c==='A'||c==='B')&&!(s.keys&(1<<(c.charCodeAt(0)-65))))return -1;
+  return p;
+ }
+ function execute(board,state,cmd){
+  const s={...state},frames=[];
+  if(cmd==='L'||cmd==='R'){
+   s.dir=(s.dir+(cmd==='L'?3:1))%4;frames.push({...s});return {state:s,frames}
+  }
+  const count=cmd==='X'?2:cmd==='C'?6:1;
+  for(let k=0;k<count;k++){
+   const p=ahead(board,s);
+   if(p<0){
+    if(cmd==='C'&&k>0)return {state:s,frames};
+    return {state:s,frames,error:'撞到障碍或关闭的门了'};
+   }
+   s.pos=p;const c=board.grid[p];
+   if(c==='a'||c==='b')s.keys|=1<<(c.charCodeAt(0)-97);
+   if(/[1-3]/.test(c)){
+    const n=board.goals.indexOf(c);
+    if(n>s.stage){frames.push({...s});return {state:s,frames,error:'信标顺序错了'};}
+    if(n===s.stage)s.stage++;
+   }
+   if(c==='G'&&s.stage<board.goals.length){frames.push({...s});return {state:s,frames,error:'先点亮信标再到站'};}
+   frames.push({...s});
+  }
+  return {state:s,frames}
+ }
+ function won(board,s){return board.grid[s.pos]==='G'&&s.stage===board.goals.length}
+ function solve(level,from){
+  const b=setup(level),initial=from||b.initial,q=[{s:initial,path:''}],seen=new Set([JSON.stringify(initial)]);
+  for(let i=0;i<q.length;i++){
+   const {s,path}=q[i];if(won(b,s))return path;
+   for(const cmd of level.cmd){
+    const r=execute(b,s,cmd);if(r.error)continue;
+    const key=JSON.stringify(r.state);if(seen.has(key))continue;
+    seen.add(key);q.push({s:r.state,path:path+cmd});
+   }
+  }
+  return null;
+ }
+ return {setup,execute,won,solve,labels};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=ProgramEngine;
+
+const programLevels=[{"name":"方向试航","rows":[".......","...1.G.",".S.....",".......","......."],"cmd":"FLR","best":7},{"name":"绕过陨石","rows":[".......",".1.....","S..#..G","......#",".#.#..."],"cmd":"FLR","best":11},{"name":"双灯约定","rows":[".#....#","..1#..#","S.2...G",".......","..#...."],"cmd":"FLR","best":12},{"name":"先远后近","rows":[".###..2","....1..","S.#...G",".....##","......#"],"cmd":"FLR","best":15},{"name":"月门钥匙","rows":["....#..",".a##...","S....AG","......#","#....1."],"cmd":"FLR","best":18},{"name":"双门接力","rows":["#......",".....2#","Sb...AG","#.#B.1.",".#a...."],"cmd":"FLR","best":22},{"name":"双步引擎","rows":["###2.A.","..a.1..","S#..#.G","....#.#","......."],"cmd":"FLRX","best":15},{"name":"重复航线","rows":["..#A...","#23.##.","S...a#G","...#..#","..1...#"],"cmd":"FLRX","best":19},{"name":"自动避障","rows":["#...#..","..#...2","Sa#..1G","3A.....","###...#"],"cmd":"FLRXC","best":22},{"name":"银河总编程","rows":["#......",".#.##.#","S3#a#.G","b...#12","#.B.A.."],"cmd":"FLRXC","best":28}];
+programLevels.forEach(p=>levels.push({...levels[0],name:p.name,program:p,stars:[...p.rows.join('')].flatMap((c,i)=>/[1-3]/.test(c)?[i]:[])}));
 const copy=l=>({...l,tiles:[...l.tiles],stars:[...l.stars]});
 const tileCenter=i=>[i%7*100+50,floor(i/7)*100+50];
 const spin=(v,n=1)=>{const m=v<3?2:4,b=v<3?1:3;return (v-b+n+m)%m+b};
@@ -1430,6 +1526,109 @@ let current,original,number,analysis,initialBest,seen={},audio=false,soundSet=fa
 let moves=[],anim={},hint=-1,hover=-1,focused=-1,puffs=[],ride=null,winning=false;
 let clock=0,lastTick=0,inCab=false,dialog='',noticeId=null,lastButton,dragging=false,editor=null,saved=null;
 try{seen=JSON.parse(localStorage.getItem('moon-rail-1'))||{};soundSet=localStorage.getItem('moon-sound')==='off'}catch{}
+let programState=null,programEpoch=0;
+const programMode=()=>number>=12&&number<levels.length&&!editor;
+const programNames={F:'↑',L:'↶',R:'↷',X:'↑↑',C:'⇈'};
+const programRules=[
+ '先学会给火车指路。前进走一格，左右转只改变方向。点亮 1 号信标后到站。',
+ '陨石不能穿过。先绕路点亮信标，再开到终点。',
+ '按 1、2 的顺序点亮信标，提前碰到 2 会停机。',
+ '有些信标离起点更近。按编号安排路线，试着从终点倒推。',
+ '踩到小钥匙 a，才能打开同色的 A 门。钥匙会一直保留。',
+ '两把钥匙分别打开 A、B 门。还要按顺序点亮两个信标。',
+ '新指令 ↑↑ 会连续前进两格。中途撞墙也会停机。',
+ '用双步指令压缩路线，同时收齐信标、打开门。',
+ '新指令 ⇈ 会一直向前，直到前面被挡住。第一格就被挡住会停机。',
+ '综合挑战。用钥匙开门，依次点亮三个信标，用双步和直行指令节省指令槽。'
+];
+function programStart(){
+ programEpoch++;
+ if(!programMode()){programState=null;return}
+ const level=current.program,board=ProgramEngine.setup(level);
+ programState={level,board,pose:{...board.initial},commands:[],running:false,step:-1,message:'先排好指令，再按运行。'};
+ initialBest=level.best;guide('编程挑战 · 先想路线，再让火车执行。',true);programRender()
+}
+function programRender(){
+ if(!programState||!programMode())return;
+ const p=programState,limit=p.level.best+(number<18?3:2);
+ const dirs=['↑','→','↓','←'];
+ const cells=[...p.board.grid].map((c,i)=>{
+  let symbol='',cls='';
+  if(c==='#'){symbol='◆';cls='rock'}
+  else if(c==='G'){symbol='🏁';cls='goal'}
+  else if(/[1-3]/.test(c)){symbol=c;cls='beacon'+(Number(c)<=p.pose.stage?' collected':'')}
+  else if(c==='a'||c==='b'){symbol='⚿'+c;cls='key '+(c==='a'?'key-a':'key-b')}
+  else if(c==='A'||c==='B'){symbol=c;cls='gate '+(c==='A'?'key-a':'key-b')+(p.pose.keys&(1<<(c.charCodeAt(0)-65))?' opened':'')}
+  const train=i===p.pose.pos?'<span class="p-train" aria-label="火车朝向'+dirs[p.pose.dir]+'">'+dirs[p.pose.dir]+'</span>':'';
+  return '<div class="p-cell '+cls+'">'+(symbol?'<span class="p-symbol">'+symbol+'</span>':'')+train+'</div>'
+ }).join('');
+ const palette=[...p.level.cmd].map(k=>'<button class="p-command" data-cmd="'+k+'" '+(p.running?'disabled':'')+'><b>'+programNames[k]+'</b><small>'+ProgramEngine.labels[k]+'</small></button>').join('');
+ const sequence=p.commands.map((k,i)=>'<button class="p-slot '+(p.step===i?'executing':'')+'" data-remove="'+i+'" title="删除第 '+(i+1)+' 条指令" '+(p.running?'disabled':'')+'><small>'+(i+1)+'</small>'+programNames[k]+'</button>').join('');
+ $('programPanel').innerHTML='<div class="p-board" role="img" aria-label="编程地图，火车方向用箭头表示">'+cells+'</div>'+
+ '<div class="p-editor"><div class="p-rule">'+programRules[number-12]+'</div>'+
+ '<div class="p-label">指令库</div><div class="p-palette">'+palette+'</div>'+
+ '<div class="p-label">程序 <span>'+p.commands.length+' / '+limit+' 条</span></div>'+
+ '<div class="p-sequence">'+(sequence||'<span class="p-empty">点上方指令，依次加入</span>')+'</div>'+
+ '<div class="p-actions"><button data-action="undo" '+(p.running||!p.commands.length?'disabled':'')+'>撤销</button><button data-action="clear" '+(p.running?'disabled':'')+'>清空</button><button data-action="hint" '+(p.running?'disabled':'')+'>提示</button><button class="p-run" data-action="'+(p.running?'stop':'run')+'">'+(p.running?'停止':'▶ 运行')+'</button></div>'+
+ '<div class="p-status" role="status">'+p.message+'</div></div>';
+}
+function programResetPose(){
+ const p=programState;p.pose={...p.board.initial};p.step=-1
+}
+function programStop(){
+ programEpoch++;if(!programState)return;
+ programState.running=false;programResetPose();programState.message='已停止，可以修改程序。';programRender()
+}
+async function programRun(){
+ const p=programState,limit=p.level.best+(number<18?3:2);
+ if(!p.commands.length){p.message='先加入至少一条指令。';programRender();return}
+ if(p.commands.length>limit){p.message='指令槽不够，试着缩短程序。';programRender();return}
+ const epoch=++programEpoch;p.running=true;programResetPose();p.message='正在执行…';programRender();Music.depart();
+ const wait=()=>new Promise(resolve=>setTimeout(resolve,230));
+ for(let i=0;i<p.commands.length;i++){
+  if(epoch!==programEpoch)return;
+  p.step=i;const result=ProgramEngine.execute(p.board,p.pose,p.commands[i]);
+  for(const frame of result.frames){
+   if(epoch!==programEpoch)return;
+   p.pose=frame;programRender();await wait()
+  }
+  if(epoch!==programEpoch)return;
+  if(result.error){p.running=false;p.message=result.error+'，修改程序再试试。';Music.bump();programRender();return}
+ }
+ p.running=false;p.step=-1;
+ if(ProgramEngine.won(p.board,p.pose)){
+  moves=p.commands.slice();winning=true;Music.arrive();showWin(record())
+ }else{p.message='程序结束了，还没完成任务。再检查方向和信标。';Music.bump();programRender()}
+}
+function programHint(){
+ const p=programState;let state={...p.board.initial};
+ for(const cmd of p.commands){
+  const r=ProgramEngine.execute(p.board,state,cmd);
+  if(r.error){p.message='当前程序中途会停机，先撤销或清空再试。';programRender();return}
+  state=r.state
+ }
+ const path=ProgramEngine.solve({...p.level},state);
+ if(!path){p.message='从这里无法完成，试着撤销几条指令。'}
+ else if(path.length+p.commands.length>p.level.best+(number<18?3:2))p.message='剩余指令槽不够，试着撤销几条再规划。';
+ else if(!path.length)p.message='程序已经能完成，按运行吧。';
+ else p.message='下一条可以试试 '+ProgramEngine.labels[path[0]]+'。';
+ programRender()
+}
+$('programPanel').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||!programState)return;
+ const p=programState;
+ if(b.dataset.action==='stop'){programStop();return}
+ if(p.running)return;
+ if(b.dataset.cmd){p.commands.push(b.dataset.cmd);programResetPose();p.message='指令已加入。';Music.tap()}
+ else if(b.dataset.remove!=null){p.commands.splice(Number(b.dataset.remove),1);programResetPose();p.message='已删除这条指令。'}
+ else if(b.dataset.action==='undo'){p.commands.pop();programResetPose();p.message='已撤销。'}
+ else if(b.dataset.action==='clear'){p.commands=[];programResetPose();p.message='程序已清空。'}
+ else if(b.dataset.action==='hint'){programHint();return}
+ else if(b.dataset.action==='run'){programRun();return}
+ programRender();
+ if(b.dataset.cmd)$('programPanel').querySelector('[data-cmd="'+b.dataset.cmd+'"]')?.focus({preventScroll:true})
+});
+
 function audioSwitch(on){
  audio=Music.enable(on)===true;
  if(!on)audio=false;
@@ -1474,16 +1673,18 @@ function sync(){
  controls()
 }
 function restart(level,index){
+ programEpoch++;
  current=copy(level);original=copy(level);number=index;winning=false;editor=null;hint=hover=focused=-1;
  moves=[];ride=null;anim={};puffs=[];Music.stopTrain();initialBest=Rail.solve(current)?.moves;
- stationTitle();sync();garden(current,false)
+ $('app').classList.toggle('program',programMode());
+ stationTitle();sync();if(!programMode())garden(current,false);programStart()
 }
 function resize(){
  W=innerWidth;H=innerHeight;D=min(devicePixelRatio||1,2.5);
  const r=$('area').getBoundingClientRect();
  unit=min(r.width/9.7,r.height/5.96,161);
  board.style.width=unit*9.8+'px';board.style.height=unit*6+'px';
- c=layer(board,unit*9.8,unit*6,D);paintSky();fitMoon();if(wish)partyCtx=layer($('surprise'),W,H,D);if(current)garden(current,!!editor)
+ c=layer(board,unit*9.8,unit*6,D);paintSky();fitMoon();if(wish)partyCtx=layer($('surprise'),W,H,D);if(current&&!programMode())garden(current,!!editor)
 }
 function shake(i,dir=1){
  const old=anim[i],tilt=old?old.amount*clamp(1-(clock-old.time)/.23,0,1)**3:0;
@@ -1610,7 +1811,7 @@ function frame(now){
  const dt=(now-lastTick)/1000;
  if(!lastTick||dt>=(ride||Object.keys(anim).length?1/65:1/32)){
   lastTick=now;
-  if(!document.hidden&&!inCab&&!wish){clock+=min(.08,dt);if(ride)advance();twinkle(clock);render()}
+  if(!document.hidden&&!inCab&&!wish){clock+=min(.08,dt);if(ride)advance();twinkle(clock);if(!programMode())render()}
  }
  requestAnimationFrame(frame)
 }
@@ -1698,12 +1899,13 @@ function showModal(type,html){
 }
 function hideModal(){
  dialog='';$('moon').hidden=false;$('overlay').hidden=true;$('app').inert=false;
- if(winning){winning=false;sync()}
+ if(winning){winning=false;sync();if(programMode()){guide('编程挑战 · 先想路线，再让火车执行。',true);programRender()}}
  if(lastButton&&!lastButton.disabled)lastButton.focus({preventScroll:true})
 }
 $('close').onclick=hideModal;
 $('overlay').onclick=e=>{if(e.target===$('overlay'))hideModal()};
 function showMap(){
+ if(programState?.running)programStop();
  Music.tap();
  const count=levels.filter((l,i)=>seen[i]!=null).length;
  const menu=levels.map((l,i)=>'<button class="'+(i===number?'here ':'')+(seen[i]!=null?'done':'')+'" data-go="'+i+'"><span>'+(i+1)+'</span>'+l.name+(seen[i]!=null?'<small>★</small>':'')+'</button>').join('');
@@ -1714,7 +1916,7 @@ function showMap(){
 }
 $('map').onclick=showMap;
 function showHelp(){
- showModal('help','<div class="eyebrow">列车长手册</div><h2 id="dialogName">怎样点亮车站？</h2><p class="question">每点一次，铁轨就顺时针转 90°。从左边出发，按编号收星星，再到右边月光站。</p><p class="question">随时都能发车试一试。遇到断轨，列车会停下来。点「提示」看看下一步可以转哪格。</p><p class="question">想考考爸爸？点「出题」，从最左列画到最右列。通关后，坐进驾驶室看看自己铺的路。</p><div class="lineup"><button class="major gold" id="helpDone">知道啦</button></div>');
+ showModal('help','<div class="eyebrow">列车长手册</div><h2 id="dialogName">怎样点亮车站？</h2><p class="question">前 12 站点铁轨旋转，按编号收星星再到站。第 13 站起用指令编程，依次点亮信标并开到终点。</p><p class="question">随时都能发车试一试。遇到断轨，列车会停下来。点「提示」看看下一步可以转哪格。</p><p class="question">想考考爸爸？点「出题」，从最左列画到最右列。通关后，坐进驾驶室看看自己铺的路。</p><div class="lineup"><button class="major gold" id="helpDone">知道啦</button></div>');
  $('helpDone').onclick=hideModal
 }
 function record(){
@@ -1742,9 +1944,9 @@ function showWin(completedAll){
  const next=number>=0&&number<levels.length-1?'下一站':number===levels.length-1?'再去探险':number===-2?'交换出题':'换一关';
  const perfect=moves.length===initialBest;
  const words=completedAll?'所有车站都亮了！':'星星送到啦！';
- showModal('win','<div class="eyebrow">'+current.name+' · 到站纪念</div><h2 id="dialogName">'+words+'</h2><canvas class="souvenir" id="stamp" width="740" height="216"></canvas><div class="ticket">'+(perfect?'刚好用了最少的 '+initialBest+' 步！':'转了 '+moves.length+' 次，最少 '+initialBest+' 次就能接通。')+'</div><p class="question">'+(questions[number]||'交换一下，轮到你给对方讲讲这条路线了。')+'</p><div class="lineup"><button class="major gold" id="firstPerson">'+icon('seat')+'坐进驾驶室</button><button class="major" id="next">'+next+icon('next')+'</button></div><div class="caption"><button class="link" id="again">再玩一次</button><button class="link" id="all">选关</button></div>');
+ showModal('win','<div class="eyebrow">'+current.name+' · 到站纪念</div><h2 id="dialogName">'+words+'</h2><canvas class="souvenir" id="stamp" width="740" height="216"></canvas><div class="ticket">'+(programMode()?'用了 '+moves.length+' 条指令，最少 '+initialBest+' 条。':(perfect?'刚好用了最少的 '+initialBest+' 步！':'转了 '+moves.length+' 次，最少 '+initialBest+' 次就能接通。'))+'</div><p class="question">'+(programMode()?'你能讲讲哪一条指令最关键吗？':questions[number]||'交换一下，轮到你给对方讲讲这条路线了。')+'</p><div class="lineup"><button class="major gold" id="firstPerson">'+icon('seat')+'坐进驾驶室</button><button class="major" id="next">'+next+icon('next')+'</button></div><div class="caption"><button class="link" id="again">再玩一次</button><button class="link" id="all">选关</button></div>');
  stamp();
- $('firstPerson').onclick=enterCab;
+ $('firstPerson').hidden=programMode();if(!programMode())$('firstPerson').onclick=enterCab;
  $('next').onclick=()=>{
   hideModal();Music.tap();
   if(number===-2)toggleEditor();
@@ -1780,7 +1982,7 @@ document.addEventListener('keydown',e=>{
   if(inCab)exitCab();else if(dialog)hideModal();else if(ride)cancelRide();else if(editor)toggleEditor();return
  }
  if(inCab){if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();Cab.whistle()}return}
- if(dialog||e.altKey||e.metaKey||e.ctrlKey)return;
+ if(dialog||programMode()||e.altKey||e.metaKey||e.ctrlKey)return;
  if(e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return;
  unlock();
  if(e.key==='Enter')drive();
