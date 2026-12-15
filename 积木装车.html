@@ -34,6 +34,21 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ffd4
 .cargo-editor>div{padding:4px;background:#102942;border-radius:10px;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:3px}
 .cargo-editor .soft{min-height:30px;padding:0 7px;margin:0}
 #cargoAnswer{width:72px;padding:7px;margin:8px 4px}
+.cargo-workbench{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.cargo-palette{padding:10px;border:2px dashed #8db6bd;border-radius:16px;background:#163044}
+.cargo-crate{touch-action:none;cursor:grab;background:#ffcb76;color:#33251c;border:0;border-radius:12px;padding:10px;font:inherit;font-weight:750}
+.cargo-crate span,.cargo-ghost{color:#a96031;text-shadow:2px 2px #78431e}
+.cargo-ghost{position:fixed;left:0;top:0;z-index:1000;pointer-events:none;font-size:46px;margin:-29px 0 0 -18px;filter:drop-shadow(0 4px 6px #0007)}
+.cargo-editor>div[data-drop]{border:2px solid #466d81;min-height:49px;transition:background-color .12s,border-color .12s}
+.cargo-editor>div.cargo-hover{background:#2e655e;border-color:#8bf0bf;box-shadow:0 0 0 2px #8bf0bf44}
+.cargo-depart{position:relative;overflow:hidden;display:grid;place-items:center;min-height:76px;border-radius:15px;margin:10px 0;background:linear-gradient(#24475d 70%,#dfae63 71%,#654936 77%,#20364a 78%);color:#fff1b4}
+.cargo-depart span{position:absolute;left:-70px;bottom:12px;font-size:40px;animation:cargo-depart 1.8s ease-in both}
+.cargo-depart b{z-index:1;margin-top:-22px;text-shadow:0 2px #142536}
+@keyframes cargo-depart{to{left:calc(100% + 10px)}}
+@media(prefers-reduced-motion:reduce){.cargo-depart span{animation:none;left:10px}}
+.cargo-haul{touch-action:none;cursor:grab}
+.cargo-dock{margin:10px 0;padding:12px;border:2px dashed #9ec4cd;border-radius:12px;background:#112c40;color:#d5efec;font-weight:700}
+.cargo-dock.cargo-hover{background:#2e655e;border-color:#8bf0bf}
 
 .card:has([data-cargo]){max-height:none}
 </style>
@@ -142,13 +157,14 @@ const CargoUI=(()=>{
  }
  function chart(kind,index=0){return '<canvas class="cargo-board" width="280" height="240" data-chart="'+kind+':'+index+'" aria-label="积木图，前排在下方"></canvas>'}
  function editor(a,k){
-  return chart('build',k)+'<div class="cargo-editor">'+a.map((h,i)=>'<div><small>'+['前','中','后'][Math.floor(i/3)]+(i%3+1)+'</small><strong>'+h+'</strong>'+btn('＋','edit:'+k+':'+i+':1')+btn('−','edit:'+k+':'+i+':-1')+'</div>').join('')+'</div>';
+  return '<div class="cargo-workbench">'+chart('build',k)+'<div class="cargo-palette"><button class="cargo-crate" data-drag-block="'+k+'" aria-label="拖一块积木到货位"><span>◆</span> 拖积木到货位</button></div></div><div class="cargo-editor">'+a.map((h,i)=>'<div data-drop="'+k+':'+i+'"><small>'+['前','中','后'][Math.floor(i/3)]+(i%3+1)+'</small><strong>'+h+'</strong>'+btn('＋','edit:'+k+':'+i+':1')+btn('−','edit:'+k+':'+i+':-1')+'</div>').join('')+'</div>';
  }
  function render(){
   let content='',question='';
   if(level===0){
-   question='哪辆车正好有 '+target()+' 块？'+(staticTask?'选出车号。':'点击积木可以标记，再提交车号。');
-   content='<div class="cargo-piles">'+inventory().map((_,i)=>'<section>'+chart('pile',i)+btn((selected.has(i)?'✓ ':'')+'车 '+(i+1),'pick:'+i)+'</section>').join('')+'</div>';
+   question='哪辆车正好有 '+target()+' 块？'+(staticTask?'选出车号。':'点击积木可以标记，把选中的车拖到发车台验货。');
+   content='<div class="cargo-piles">'+inventory().map((_,i)=>'<section>'+chart('pile',i)+ (staticTask||done?btn('车 '+(i+1),'pick:'+i):'<button class="soft cargo-haul" data-drag-car="'+i+'" data-cargo="pick:'+i+'">'+(selected.has(i)?'✓ ':'')+'🚃 车 '+(i+1)+'</button>')+'</section>').join('')+'</div>';
+   if(!staticTask&&!done)content+='<div class="cargo-dock" data-drop="dispatch">把车拖到这里 · 发车台</div>';
   }else if(level===1){
    const n=grayCase().ids.size;
    question='货单有 '+n+' 块灰积木。'+(staticTask?'填完全看不见的灰块数量。':'点图上可见的灰块，再填完全看不见的灰块数量。同一块露出几个面也只算一次。');
@@ -160,7 +176,7 @@ const CargoUI=(()=>{
    if(focus>=0)content+='<div>'+C.bricks.map((_,i)=>i===focus?'':btn((marks.has(focus*10+i)?'✓ ':'')+brickLabel(i),'neighbor:'+i)).join('')+'</div>';
    content+='<div>提交名单 '+C.bricks.map((_,i)=>btn((selected.has(i)?'✓ ':'')+brickLabel(i),'toggle:'+i)).join('')+'</div>';
   }else if(level===3){
-   question='搭出 10 块灰积木。从验货方向恰好能看到 '+(variant?8:7)+' 块。';
+   question='拖积木装车。装 10 块，从验货窗口恰好能看到 '+(variant?8:7)+' 块。';
    content=editor(boot,0)+'<p>已装 '+C.sum(boot)+' 块</p>';
   }else if(level===4){
    const p=minmaxGoal();
@@ -173,6 +189,7 @@ const CargoUI=(()=>{
    if(look<0)content+=views.map((t,i)=>btn('看'+t,'check:'+i)).join('');
    else content+='<p>'+views[look]+'结果 · '+describe(C.inspect(pair[secret],look),look)+'</p>'+pair.map((_,i)=>btn((selected.has(i)?'✓ ':'')+'发货的是 '+(i?'B':'A'),'pick:'+i)).join('');
   }
+  if(done)content='<div class="cargo-depart" aria-label="列车已发车"><span>🚂</span><b>验货完成，出发！</b></div>'+content;
   const actions=done?btn('换题练习','variant')+(level<3&&!staticTask?btn('独立静态题','transfer'):'')+(level<5?btn('下一关','start:'+(level+1)):btn('返回装车地图','home')):btn('提交验货','submit')+(staticTask?'':btn('提示','hint')+btn('查看拆解','reveal'))+btn('重来','retry');
   const card=$('details').closest?.('.card'),scroll=resetScroll?0:card?.scrollTop;
   resetScroll=false;
@@ -246,6 +263,44 @@ const CargoUI=(()=>{
   };
  }
  const toggle=(s,n)=>s.has(n)?s.delete(n):s.add(n);
+ let drag=null;
+ const panel=$('details');
+ panel.addEventListener('pointerdown',e=>{
+  const crate=e.target.closest('[data-drag-block],[data-drag-car]');
+  if(!crate||done||e.button!==0)return;
+  const ghost=document.createElement('div');
+  ghost.className='cargo-ghost';
+  ghost.setAttribute('aria-hidden','true');
+  ghost.textContent=crate.dataset.dragCar==null?'◆':'🚃';
+  document.body.append(ghost);
+  crate.setPointerCapture(e.pointerId);
+  drag={ghost,board:Number(crate.dataset.dragBlock),car:crate.dataset.dragCar,id:e.pointerId,target:null};
+  moveDrag(e)
+ });
+ function moveDrag(e){
+  if(!drag||drag.id!==e.pointerId)return;
+  drag.ghost.style.transform='translate('+e.clientX+'px,'+e.clientY+'px)';
+  drag.target?.classList.remove('cargo-hover');
+  drag.target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drop]');
+  drag.target?.classList.add('cargo-hover');
+ }
+ panel.addEventListener('pointermove',moveDrag);
+ function finishDrag(e,place){
+  if(!drag||drag.id!==e.pointerId)return;
+  if(place)moveDrag(e);
+  const {ghost,target,board,car}=drag;
+  drag=null;ghost.remove();target?.classList.remove('cargo-hover');
+  if(!place||!target)return;
+  if(car!=null&&target.dataset.drop==='dispatch'){selected=new Set([Number(car)]);submit();render();return}
+  if(car!=null||target.dataset.drop==='dispatch')return;
+  const [dest,i]=target.dataset.drop.split(':').map(Number),a=dest?second:boot;
+  if(dest!==board)return;
+  if(a[i]<3){a[i]++;message='积木装进货位了！'}else message='这格已经装满三层了。';
+  render()
+ }
+ panel.addEventListener('pointerup',e=>finishDrag(e,true));
+ panel.addEventListener('pointercancel',e=>finishDrag(e,false));
+ panel.addEventListener('lostpointercapture',e=>finishDrag(e,false));
  $('details').addEventListener('click',e=>{
   const b=e.target.closest('[data-cargo]');if(!b)return;
   const [action,k,j,d]=b.dataset.cargo.split(':'),i=Number(k);
