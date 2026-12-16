@@ -80,6 +80,11 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ffd4
 .yard-editor strong{font-size:17px}
 .yard-menu,.yard-actions{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:12px}
 @media(max-width:430px){.yard-work{gap:4px;grid-template-columns:minmax(140px,1.12fr) minmax(105px,1fr)}.yard-stations{font-size:12px}.yard-stations b{font-size:10px}.yard-track{height:76px}.yard-editor button{min-height:39px}.yard-status{font-size:13px}}
+.yard-compare{display:flex;gap:8px;justify-content:center;margin:10px 0}
+.yard-compare figure{flex:1;max-width:210px;margin:0;padding:6px;background:#10283c;border:1px solid #486f80;border-radius:12px}
+.yard-compare canvas{display:block;width:100%;height:100px;object-fit:contain}
+.yard-compare figcaption{font-size:12px;color:#d6edf3}
+.yard-companion{left:76%;width:clamp(36px,9.5%,70px)}
 
 .card:has([data-cargo]){max-height:none}
 </style>
@@ -455,7 +460,7 @@ const CargoYard=(()=>{
  const levels=[
   {name:'第一班货车',note:'车上少了一块。把仓库里的积木拖上车，再拉杆发车。',start:[0,1,0,0,2,1,0,3,2],target:7,depot:true},
   {name:'只搬一块',note:'这辆车重量刚好，但扫描窗看见了 8 块。挪一块，让它只看见 7 块。',start:[0,0,0,0,2,0,2,3,3],target:7,limit:1},
-  {name:'同一张货单',note:'找两种不同的装法。两辆车都要有 10 块，扫描窗都要只看见 7 块。',start:[0,0,0,1,2,0,2,3,2],target:7,two:true},
+  {name:'同一张货单',note:'先修好第一辆，再换至少两块的位置。两辆都要装 10 块，扫描窗都只看见 7 块。',start:[0,1,0,0,2,0,2,3,2],target:7,two:true},
  ];
  const copy=a=>a.slice();
  const key=a=>a.join('');
@@ -474,6 +479,7 @@ const CargoYard=(()=>{
   if(visible.length!==level.target)return {station:'scan',weight,visible};
   if(level.limit&&countMoved(level.start,a)>level.limit)return {station:'limit',weight,visible};
   if(known.includes(key(a)))return {station:'repeat',weight,visible};
+  if(level.two&&known.length===1&&countMoved(a,known[0].split('').map(Number))<2)return {station:'similar',weight,visible};
   return {station:'finish',weight,visible};
  }
  return {levels,move,inspect,countMoved,key};
@@ -490,7 +496,7 @@ const YardGame=(()=>{
  const button=(label,action)=>'<button class="soft" data-yard="'+action+'">'+label+'</button>';
  function start(i){
   epoch++;clearDrag();
-  session={i,a:Y.levels[i].start.slice(),undo:[],known:Y.levels[i].two?[...(saved[i]?.patterns||[])]:[],selected:null,running:false,stage:0,message:'',scan:null};
+  session={i,a:Y.levels[i].start.slice(),undo:[],known:Y.levels[i].two?[...(saved[i]?.patterns||[])]:[],selected:null,running:false,stage:0,message:'',scan:null,previousScan:null,latestScan:null};
   if(session.known.length>=2)session.known=[];
   lastTrack=0;render();
  }
@@ -506,26 +512,41 @@ const YardGame=(()=>{
   const controls=s.running?'':s.stage===3
    ?button('退回装货区','return')+(s.i<2&&saved[s.i]?.done?button('下一趟货运','start:'+(s.i+1)):'')+button('再玩本关','start:'+s.i)
    :s.stage?button('退回装货区','return'):button('拉杆发车','depart');
+  const previous=l.limit&&s.scan?s.previousScan:null;
+  const convoy=l.two&&s.stage===3&&s.known.length===2;
+  const parked=l.two&&s.known.length>0;
   showModal('yard','<h2 id="dialogName">'+l.name+'</h2><p class="yard-mission">'+l.note+'</p>'+
    '<div class="yard-scene"><div class="yard-night" aria-hidden="true">✦　　✧　　　☾　　　　　✦</div>'+
    '<div class="yard-stations"><span>装货区</span><span>称重台<br><b>10 块</b></span><span>扫描门<br><b>可见 '+l.target+' 块</b></span><span>到站</span></div>'+
-   '<div class="yard-track"><div class="yard-train" style="--stop:'+s.stage+'"><canvas id="yardMini" width="280" height="240"></canvas><i>●　●</i></div></div>'+
+   '<div class="yard-track">'+(convoy?'<div class="yard-train yard-companion"><canvas id="yardCompanion" width="280" height="240" aria-hidden="true"></canvas><i>●　●</i></div>':'')+'<div class="yard-train yard-active" style="--stop:'+s.stage+'"><canvas id="yardMini" width="280" height="240"></canvas><i>●　●</i></div></div>'+
    '<div class="yard-launch">'+controls+'</div></div>'+
    '<p class="yard-status" role="status" aria-live="polite">'+(s.message||'拖动货盘上最上面的一块积木，也可以先点选积木，再点目标货位。')+'</p>'+
    (l.two?'<p class="yard-patterns">不同装法 '+Math.min(s.known.length,2)+' / 2</p>':'')+
+   (previous?'<div class="yard-compare"><figure><canvas id="yardPrevious" width="280" height="240" aria-label="上次扫描"></canvas><figcaption>上次 '+previous.visible.length+' 块 · 蓝色这次看不到</figcaption></figure><figure><canvas id="yardCurrent" width="280" height="240" aria-label="本次扫描"></canvas><figcaption>这次 '+s.scan.length+' 块 · 金色是新露出的</figcaption></figure></div>':'')+
+   (parked?'<div class="yard-compare">'+s.known.map((_,i)=>'<figure><canvas id="yardSaved'+i+'" width="280" height="240" aria-label="已到站货车 '+(i+1)+'"></canvas><figcaption>货车 '+(i+1)+' · 10 块，露出 7 块</figcaption></figure>').join('')+'</div>':'')+
    '<div class="yard-work"><div><canvas id="yardBoard" width="280" height="240" aria-label="3D 货盘，可拖动积木或用下方货位按钮操作"></canvas>'+
    (l.depot?'<button class="soft yard-depot" data-yard="depot" data-yard-src="-1" data-yard-drop="-1">◆ 仓库积木</button>':'')+'</div>'+
    '<div class="yard-editor">'+s.a.map((h,i)=>'<button data-yard="slot:'+i+'" data-yard-drop="'+i+'" '+(h?'data-yard-src="'+i+'" ':'')+'aria-pressed="'+(s.selected===i)+'"><small>'+slotLabels[i]+'</small><strong>'+h+'</strong></button>').join('')+'</div></div>'+
    '<div class="yard-actions">'+button('撤销搬运','undo')+button('重摆','reset')+button('关卡地图','menu')+button('原有六道练习','practice')+'</div>');
   paint($('yardBoard'),s.a,s.scan,s.selected);
   paint($('yardMini'),s.a,s.scan,null);
-  const train=$('details').querySelector('.yard-train');
+  if(previous){
+   paint($('yardPrevious'),previous.cargo,previous.visible,null,previous.visible.filter(id=>!s.scan.includes(id)),'#6bafff');
+   paint($('yardCurrent'),s.a,s.scan,null,s.scan.filter(id=>!previous.visible.includes(id)),'#ffd47f');
+  }
+  if(parked)s.known.forEach((pattern,i)=>{
+   const cargo=pattern.split('').map(Number);
+   paint($('yardSaved'+i),cargo,C.visible(cargo),null);
+  });
+  if(convoy)paint($('yardCompanion'),s.known[0].split('').map(Number),null,null);
+  const train=$('details').querySelector('.yard-active');
   if(lastTrack!==s.stage&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   if(convoy)$('details').querySelector('.yard-companion').animate([{left:'49%'},{left:'76%'}],{duration:780,easing:'ease-in-out'});
    train.animate([{left:(lastTrack/3*88)+'%'},{left:(s.stage/3*88)+'%'}],{duration:s.stage===0?360:780,easing:'ease-in-out'});
   }
   lastTrack=s.stage;
  }
- function paint(canvas,a,scan,selected){
+ function paint(canvas,a,scan,selected,highlight=[],color){
   const ctx=canvas.getContext('2d'),hits=[];
   const p=pts=>pts.map(C.project);
   function draw(points,color,cell){
@@ -539,7 +560,7 @@ const YardGame=(()=>{
    const colors=selected===cell?['#d89543','#e9a950','#ffe29b']:scan?
     scan.includes(q.id)?['#218f85','#41b59a','#a3f8c5']:['#615c82','#82729e','#c1afe1']:
     ['#348d97','#48b5a5','#8cf0d3'];
-   C.faces(q).forEach((f,i)=>draw(f,colors[i],cell));
+   C.faces(q).forEach((f,i)=>draw(f,highlight.includes(q.id)?color:colors[i],cell));
   }
   canvas.cell=(x,y)=>{
    const r=canvas.getBoundingClientRect();
@@ -555,7 +576,7 @@ const YardGame=(()=>{
   saved={...saved,[s.i]:{done:previous.done||!l.two||s.known.length>=2,patterns:l.two?s.known.slice():[]}};
   try{localStorage.setItem(storeKey,JSON.stringify(saved))}catch{}
   if(!l.two||s.known.length>=2)Music.arrive();
-  stage(3,l.two&&s.known.length===1?'第一辆已到站。返回后挪几块，让另一种摆法也过两道门。':'到站了！可以原样再跑，也可以换一种搭法。',result.visible);
+  stage(3,l.two&&s.known.length===1?'第一辆已到站。回去换至少两块的位置，再开第二辆。':l.two?'两辆车一起发车！摆法不同，扫描结果一样。':'到站了！可以原样再跑，也可以换一种搭法。',result.visible);
  }
  async function depart(){
   if(!session||session.running||session.stage)return;
@@ -569,6 +590,13 @@ const YardGame=(()=>{
   }
   stage(2,'称重通过。列车正驶向扫描门…');await wait();if(epoch!==id)return;
   s.running=false;
+  if(l.limit){
+   s.previousScan=s.latestScan;
+   s.latestScan={cargo:s.a.slice(),visible:result.visible};
+  }
+  if(result.station==='similar'){
+   stage(2,'这个摆法也能过门。和第一辆比只挪了一块，再换一块的位置试试。',result.visible);return;
+  }
   if(result.station==='scan'){
    Music.bump();stage(2,'扫描门只放行能看到 '+l.target+' 块的货堆。绿色是窗口能看到的 '+result.visible.length+' 块。',result.visible);return;
   }
