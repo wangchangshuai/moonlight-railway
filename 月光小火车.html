@@ -1449,6 +1449,11 @@ const copy=l=>({...l,tiles:[...l.tiles],stars:[...l.stars]});
 const tileCenter=i=>[i%7*100+50,floor(i/7)*100+50];
 const spin=(v,n=1)=>{const m=v<3?2:4,b=v<3?1:3;return (v-b+n+m)%m+b};
 let current,original,number,analysis,initialBest,seen={},audio=false,soundSet=false;
+const hintLimit=3;
+let hintUsage={};
+try{const stored=JSON.parse(localStorage.getItem('moon-rail-hints-1'));if(stored&&typeof stored==='object'&&!Array.isArray(stored))hintUsage=stored}catch{}
+const hintKey=()=>number>=0?'station:'+number:'challenge:'+JSON.stringify([original.start,original.end,original.tiles,original.stars]);
+const hintsLeft=()=>Math.max(0,hintLimit-Math.min(hintLimit,Math.max(0,Number(hintUsage[hintKey()])||0)));
 let moves=[],anim={},hint=-1,hover=-1,focused=-1,puffs=[],ride=null,winning=false;
 let clock=0,lastTick=0,inCab=false,dialog='',noticeId=null,lastButton,dragging=false,editor=null,saved=null;
 try{
@@ -1481,7 +1486,10 @@ function controls(){
  const busy=!!ride,edit=!!editor;
  $('moon').style.pointerEvents=busy||edit?'none':'auto';
  $('backstep').disabled=busy||!(edit?editor.length:moves.length);
- $('hint').disabled=busy;
+ const left=edit?0:hintsLeft();
+ $('hint').disabled=busy||left===0;
+ button('hint','idea','提示 '+left+'/'+hintLimit);
+ $('hint').title=left?'本关还可提示 '+left+' 次':'本关提示已用完';
  $('hint').hidden=edit;
  $('create').disabled=busy;
  $('map').disabled=busy||edit;
@@ -1671,9 +1679,14 @@ function reset(){
  else restart(original,number)
 }
 function suggest(){
- if(editor||ride)return;
+ if(editor||ride||hintsLeft()===0)return;
  const plan=Rail.solve(current);if(!plan)return;
+ if(plan.moves>0){
+  hintUsage[hintKey()]=hintLimit-hintsLeft()+1;
+  try{localStorage.setItem('moon-rail-hints-1',JSON.stringify(hintUsage))}catch{}
+ }
  hint=plan.first;Music.hint();
+ controls();
  guide(plan.moves?'试着把亮起的这格转一次。最少还需 '+plan.moves+' 次。':'路线已经接通，可以发车啦！',true)
 }
 $('run').onclick=drive;$('backstep').onclick=undo;$('reset').onclick=reset;$('hint').onclick=suggest;
@@ -1744,7 +1757,7 @@ function showMap(){
 }
 $('map').onclick=showMap;
 function showHelp(){
- showModal('help','<div class="eyebrow">列车长手册</div><h2 id="dialogName">怎样点亮车站？</h2><p class="question">点铁轨旋转，按编号收齐星星，再开到右边的车站。</p><p class="question">随时都能发车试一试。遇到断轨，列车会停下来。点「提示」看看下一步可以转哪格。</p><p class="question">想考考爸爸？点「出题」，从最左列画到最右列。通关后，坐进驾驶室看看自己铺的路。</p><div class="lineup"><button class="major gold" id="helpDone">知道啦</button></div>');
+ showModal('help','<div class="eyebrow">列车长手册</div><h2 id="dialogName">怎样点亮车站？</h2><p class="question">点铁轨旋转，按编号收齐星星，再开到右边的车站。</p><p class="question">随时都能发车试一试。遇到断轨，列车会停下来。每关有 3 次提示，重来或刷新也不会补充。点「提示」看看下一步可以转哪格。</p><p class="question">想考考爸爸？点「出题」，从最左列画到最右列。通关后，坐进驾驶室看看自己铺的路。</p><div class="lineup"><button class="major gold" id="helpDone">知道啦</button></div>');
  $('helpDone').onclick=hideModal
 }
 function record(){
